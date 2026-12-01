@@ -1,0 +1,682 @@
+"""CidukDewa FastAPI application: JSON API + server-rendered analyst UI.
+
+MVP note: the PRD's suggested deployment splits Next.js (UI/CRUD) and a Python
+inspection worker. Per the PRD's explicit MVP simplification rule, this build
+uses one FastAPI service (option B) with server-rendered pages plus a JSON API,
+and keeps browser inspection behind the same safety module used by a separable
+worker. The worker separation and Postgres/Supabase migration are documented in
+docs/implementation-plan.md.
+"""
+from __future__ import annotations
+
+import csv
+import io
+import json
+from pathlib import Path
+
+from fastapi import Depends, FastAPI, Form, HTTPException, Request
+from fastapi.responses import (
+    FileResponse,
+    HTMLResponse,
+    JSONResponse,
+    PlainTextResponse,
+    RedirectResponse,
+    Response,
+    StreamingResponse,
+)
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from starlette.middleware.cors import CORSMiddleware
+from starlette.middleware.sessions import SessionMiddleware
+
+from . import auth
+from .config import get_settings
+from .db import connect, init_db, rows_to_dicts, row_to_dict
+from .schemas import AIAnalysis, CandidateCreate, ImportRequest, RecordResultRequest, ReviewRequest
+from .services import ai, ai_settings, dashboard, discovery, evidence, inspection, jobs, submissions
+from .services.candidates import (
+    IntakeError,
+    add_candidate,
+    candidate_bundle,
+    get_candidate,
+    list_candidates,
+)
+from .services.review import ReviewError, record_review
+
+APP_DIR = Path(__file__).resolve().parent
+settings = get_settings()
+
+app = FastAPI(title="CidukDewa", version="0.1.0")
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=settings.session_secret,
+    same_site="lax",
+    https_only=settings.app_env == "production",
+)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[settings.web_origin, "http://127.0.0.1:3000", "http://localhost:3000"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+app.mount("/static", StaticFiles(directory=str(APP_DIR / "static")), name="static")
+templates = Jinja2Templates(directory=str(APP_DIR / "templates"))
+
+
+@app.on_event("startup")
+def _startup() -> None:
+    init_db()
+
+
+def get_db():
+    conn = connect()
+    try:
+        yield conn
+    finally:
+        conn.close()
+
+
+# --- Page auth helpers -----------------------------------------------------
+
+
+def _page_user(request: Request) -> dict:
+    user = auth.session_user(request)
+    if not user:
+        raise auth.NotAuthenticated()
+    return user
+
+
+@app.exception_handler(auth.NotAuthenticated)
+def _not_authenticated_handler(request: Request, exc: auth.NotAuthenticated) -> RedirectResponse:
+    return RedirectResponse("/login", status_code=303)
+
+
+def render(request: Request, template: str, **ctx) -> HTMLResponse:
+    ctx.setdefault("user", auth.session_user(request))
+    ctx.setdefault("active", "")
+    ctx.setdefault("msg", request.query_params.get("msg"))
+    ctx.setdefault("err", request.query_params.get("err"))
+    return templates.TemplateResponse(request, template, ctx)
+
+
+# --- Auth pages ------------------------------------------------------------
+
+
+@app.get("/", response_class=HTMLResponse)
+def index(request: Request) -> RedirectResponse:
+    if auth.session_user(request):
+        return RedirectResponse("/dashboard", status_code=303)
+    return RedirectResponse("/login", status_code=303)
+
+
+@app.get("/login", response_class=HTMLResponse)
+def login_page(request: Request) -> Response:
+    if auth.session_user(request):
+        return RedirectResponse("/dashboard", status_code=303)
+    return render(request, "login.html")
+
+
+@app.post("/login")
+def login_submit(
+    request: Request,
+    email: str = Form(...),
+    password: str = Form(...),
+    conn=Depends(get_db),
+):
+    if not auth.verify_credentials(email, password):
+        return RedirectResponse("/login?err=Kredensial+salah", status_code=303)
+    auth.login_session(request, conn, email)
+    return RedirectResponse("/dashboard", status_code=303)
+
+
+@app.post("/logout")
+def logout(request: Request) -> RedirectResponse:
+    auth.logout_session(request)
+    return RedirectResponse("/login", status_code=303)
+
+
+# --- Dashboard -------------------------------------------------------------
+
+
+@app.get("/dashboard", response_class=HTMLResponse)
+def dashboard_page(request: Request, conn=Depends(get_db)) -> Response:
+    user = _page_user(request)
+    summary = dashboard.dashboard_summary(conn, user["workspace_id"])
+    recent = list_candidates(conn, user["workspace_id"], limit=8)
+    return render(request, "dashboard.html", active="dashboard", summary=summary, recent=recent)
+
+
+# --- Discovery -------------------------------------------------------------
+
+
+@app.get("/discovery", response_class=HTMLResponse)
+def discovery_page(request: Request, conn=Depends(get_db)) -> Response:
+    user = _page_user(request)
+    sources = rows_to_dicts(
+        conn.execute(
+            "SELECT * FROM sources WHERE workspace_id IS NULL OR workspace_id = ? ORDER BY name",
+            (user["workspace_id"],),
+        ).fetchall()
+    )
+    runs = rows_to_dicts(
+        conn.execute(
+            "SELECT dr.*, s.name AS source_name FROM discovery_runs dr"
+            " LEFT JOIN sources s ON s.id = dr.source_id WHERE dr.workspace_id = ?"
+            " ORDER BY dr.started_at DESC LIMIT 20",
+            (user["workspace_id"],),
+        ).fetchall()
+    )
+    return render(request, "discovery.html", active="discovery", sources=sources, runs=runs)
+
+
+@app.post("/discovery/add")
+def discovery_add(
+    request: Request,
+    url: str = Form(...),
+    source_id: str = Form(""),
+    conn=Depends(get_db),
+):
+    user = _page_user(request)
+    try:
+        cand = add_candidate(
+            conn, user["workspace_id"], user["user_id"], url, source_id=source_id or None
+        )
+    except IntakeError as exc:
+        return RedirectResponse(f"/discovery?err={_q(str(exc))}", status_code=303)
+    return RedirectResponse(f"/candidates/{cand['id']}?msg=Kandidat+diterima", status_code=303)
+
+
+@app.post("/discovery/import")
+def discovery_import(
+    request: Request,
+    csv_text: str = Form(""),
+    source_id: str = Form(""),
+    conn=Depends(get_db),
+):
+    user = _page_user(request)
+    result = discovery.import_urls(
+        conn, user["workspace_id"], user["user_id"], [], source_id or None, csv_text or None
+    )
+    msg = f"Import selesai: {result['accepted']} diterima, {len(result['rejected'])} ditolak, {result['duplicates']} duplikat"
+    return RedirectResponse(f"/discovery?msg={_q(msg)}", status_code=303)
+
+
+# --- Candidates ------------------------------------------------------------
+
+
+@app.get("/candidates", response_class=HTMLResponse)
+def candidates_page(
+    request: Request,
+    status: str = "",
+    category: str = "",
+    q: str = "",
+    conn=Depends(get_db),
+) -> Response:
+    user = _page_user(request)
+    items = list_candidates(
+        conn,
+        user["workspace_id"],
+        status=status or None,
+        category=category or None,
+        search=q or None,
+    )
+    lifecycle = [
+        "DISCOVERED", "QUEUED_FOR_INSPECTION", "INSPECTED", "AI_ANALYZED", "NEEDS_REVIEW",
+        "HUMAN_APPROVED", "READY_TO_SUBMIT", "SUBMITTED", "REJECTED_BY_REVIEW", "BENIGN",
+        "INSUFFICIENT_EVIDENCE", "UNREACHABLE", "UNSAFE_TO_INSPECT", "INVALID_CONTEST_URL",
+        "INTERNAL_DUPLICATE", "ARCHIVED",
+    ]
+    from .schemas import Category
+
+    categories = [c.value for c in Category]
+    return render(
+        request, "candidates.html", active="candidates", items=items,
+        status=status, category=category, q=q, lifecycle=lifecycle, categories=categories,
+    )
+
+
+@app.get("/candidates/{candidate_id}", response_class=HTMLResponse)
+def candidate_detail_page(request: Request, candidate_id: str, conn=Depends(get_db)) -> Response:
+    user = _page_user(request)
+    bundle = candidate_bundle(conn, user["workspace_id"], candidate_id)
+    if not bundle:
+        raise HTTPException(status_code=404, detail="Kandidat tidak ditemukan")
+    ai_status = ai.effective_ai_status(conn, user["workspace_id"])
+    ai_enabled = bool(ai_status.get("enabled") and ai_status.get("has_api_key"))
+    latest_ai = None
+    if bundle["classifications"]:
+        try:
+            latest_ai = json.loads(bundle["classifications"][0]["result"])
+        except Exception:
+            latest_ai = None
+    return render(
+        request, "candidate_detail.html", active="candidates", bundle=bundle,
+        ai_enabled=ai_enabled, model=ai_status.get("model"), latest_ai=latest_ai,
+    )
+
+
+@app.post("/candidates/{candidate_id}/inspect")
+def candidate_inspect(request: Request, candidate_id: str, conn=Depends(get_db)):
+    user = _page_user(request)
+    job_id = jobs.enqueue(conn, user["workspace_id"], "inspection", {"candidate_id": candidate_id})
+    jobs.mark_running(conn, job_id)
+    try:
+        result = inspection.inspect_candidate(conn, user["workspace_id"], candidate_id)
+    except Exception as exc:  # noqa: BLE001
+        jobs.mark_finished(conn, job_id, False, str(exc))
+        return RedirectResponse(f"/candidates/{candidate_id}?err={_q(str(exc))}", status_code=303)
+    jobs.mark_finished(conn, job_id, True)
+    msg = f"Inspeksi: {result['status']}"
+    if result.get("reason"):
+        msg += f" - {result['reason']}"
+    return RedirectResponse(f"/candidates/{candidate_id}?msg={_q(msg)}", status_code=303)
+
+
+@app.post("/candidates/{candidate_id}/analyze")
+def candidate_analyze(request: Request, candidate_id: str, conn=Depends(get_db)):
+    user = _page_user(request)
+    job_id = jobs.enqueue(conn, user["workspace_id"], "ai_analysis", {"candidate_id": candidate_id})
+    jobs.mark_running(conn, job_id)
+    result = ai.analyze_candidate(conn, user["workspace_id"], candidate_id)
+    ok = result.get("status") == "ok"
+    jobs.mark_finished(conn, job_id, ok, None if ok else result.get("message"))
+    msg = result.get("message") or f"Analisis AI: {result.get('status')}"
+    return RedirectResponse(f"/candidates/{candidate_id}?msg={_q(msg)}", status_code=303)
+
+
+@app.post("/candidates/{candidate_id}/review")
+def candidate_review(
+    request: Request,
+    candidate_id: str,
+    decision: str = Form(...),
+    reason: str = Form(...),
+    conn=Depends(get_db),
+):
+    user = _page_user(request)
+    try:
+        record_review(conn, user["workspace_id"], candidate_id, user["user_id"], decision, reason)
+    except ReviewError as exc:
+        return RedirectResponse(f"/candidates/{candidate_id}?err={_q(str(exc))}", status_code=303)
+    return RedirectResponse(f"/candidates/{candidate_id}?msg=Review+tersimpan", status_code=303)
+
+
+@app.post("/candidates/{candidate_id}/prepare")
+def candidate_prepare(request: Request, candidate_id: str, conn=Depends(get_db)):
+    user = _page_user(request)
+    try:
+        result = submissions.prepare_submission(
+            conn, user["workspace_id"], candidate_id, user["user_id"]
+        )
+    except submissions.SubmissionError as exc:
+        return RedirectResponse(f"/candidates/{candidate_id}?err={_q(str(exc))}", status_code=303)
+    if result["status"] == "internal_duplicate":
+        return RedirectResponse(f"/candidates/{candidate_id}?err={_q(result['message'])}", status_code=303)
+    return RedirectResponse("/submissions?msg=Ditambahkan+ke+antrean+submit", status_code=303)
+
+
+# --- Review workspace ------------------------------------------------------
+
+
+@app.get("/review", response_class=HTMLResponse)
+def review_page(request: Request, conn=Depends(get_db)) -> Response:
+    user = _page_user(request)
+    items = list_candidates(conn, user["workspace_id"], status="NEEDS_REVIEW")
+    return render(request, "review.html", active="review", items=items)
+
+
+# --- Submissions -----------------------------------------------------------
+
+
+@app.get("/submissions", response_class=HTMLResponse)
+def submissions_page(request: Request, conn=Depends(get_db)) -> Response:
+    user = _page_user(request)
+    queue = submissions.list_queue(conn, user["workspace_id"])
+    summary = dashboard.dashboard_summary(conn, user["workspace_id"])
+    return render(request, "submissions.html", active="submissions", queue=queue, summary=summary)
+
+
+@app.post("/submissions/{submission_id}/result")
+def submission_result(
+    request: Request,
+    submission_id: str,
+    organizer_status: str = Form(...),
+    organizer_reference: str = Form(""),
+    organizer_reason: str = Form(""),
+    conn=Depends(get_db),
+):
+    user = _page_user(request)
+    try:
+        submissions.record_result(
+            conn, user["workspace_id"], submission_id, user["user_id"],
+            organizer_status, organizer_reference or None, organizer_reason or None, True,
+        )
+    except submissions.SubmissionError as exc:
+        return RedirectResponse(f"/submissions?err={_q(str(exc))}", status_code=303)
+    return RedirectResponse("/submissions?msg=Status+organizer+tersimpan", status_code=303)
+
+
+# --- Settings --------------------------------------------------------------
+
+
+@app.get("/settings", response_class=HTMLResponse)
+def settings_page(request: Request, conn=Depends(get_db)) -> Response:
+    user = _page_user(request)
+    sources = rows_to_dicts(
+        conn.execute(
+            "SELECT * FROM sources WHERE workspace_id IS NULL OR workspace_id = ? ORDER BY name",
+            (user["workspace_id"],),
+        ).fetchall()
+    )
+    ai_status = ai.effective_ai_status(conn, user["workspace_id"])
+    return render(
+        request, "settings.html", active="settings", sources=sources,
+        ai_enabled=bool(ai_status.get("enabled") and ai_status.get("has_api_key")),
+        model=ai_status.get("model"), provider=ai_status.get("provider"),
+        app_env=settings.app_env,
+    )
+
+
+# --- Evidence file access (authenticated) ----------------------------------
+
+
+@app.get("/evidence/{evidence_id}")
+def evidence_file(request: Request, evidence_id: str, conn=Depends(get_db)):
+    user = _page_user(request)
+    row = conn.execute(
+        """SELECT e.* FROM evidence e JOIN candidates c ON c.id = e.candidate_id
+           WHERE e.id = ? AND c.workspace_id = ?""",
+        (evidence_id, user["workspace_id"]),
+    ).fetchone()
+    if not row or not row["storage_path"]:
+        raise HTTPException(status_code=404, detail="Evidence tidak ditemukan")
+    path = evidence.resolve_private_path(row["storage_path"])
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="Berkas evidence hilang")
+    return FileResponse(str(path), media_type=row["mime_type"] or "application/octet-stream")
+
+
+# ===========================================================================
+# JSON API v1
+# ===========================================================================
+
+api = FastAPI(title="CidukDewa API", version="0.1.0")
+# Mount the API app under /api (kept separate so it can be reused by the worker).
+app.mount("/api", api)
+
+
+@api.get("/v1/health")
+def health() -> dict:
+    return {"status": "ok", "app": settings.app_name, "env": settings.app_env}
+
+
+# --- JSON auth (used by the Next.js frontend) ------------------------------
+
+
+@api.post("/v1/auth/login")
+def api_login(request: Request, payload: dict, conn=Depends(get_db)):
+    email = str(payload.get("email", ""))
+    password = str(payload.get("password", ""))
+    if not auth.verify_credentials(email, password):
+        raise HTTPException(status_code=401, detail="Kredensial salah")
+    auth.login_session(request, conn, email)
+    user = auth.session_user(request)
+    return {"user": user}
+
+
+@api.post("/v1/auth/logout")
+def api_logout(request: Request):
+    auth.logout_session(request)
+    return {"status": "logged_out"}
+
+
+@api.get("/v1/me")
+def api_me(request: Request):
+    user = auth.session_user(request)
+    if not user:
+        raise HTTPException(status_code=401, detail="Belum login")
+    return {"user": user}
+
+
+# --- AI provider settings (token never returned) ---------------------------
+
+
+@api.get("/v1/settings/ai")
+def api_get_ai_settings(request: Request, conn=Depends(get_db)):
+    user = auth.require_api_user(request)
+    return ai_settings.masked_status(conn, user["workspace_id"])
+
+
+@api.put("/v1/settings/ai")
+def api_put_ai_settings(request: Request, payload: dict, conn=Depends(get_db)):
+    user = auth.require_api_user(request)
+    base_url = str(payload.get("base_url", "")).strip()
+    model = str(payload.get("model", "")).strip()
+    provider = str(payload.get("provider", "openai-compatible")).strip() or "openai-compatible"
+    api_key = payload.get("api_key")
+    enabled = bool(payload.get("enabled", True))
+    if enabled and (not base_url or not model):
+        raise HTTPException(status_code=422, detail="base_url dan model wajib diisi")
+    ai_settings.save_workspace_ai_settings(
+        conn,
+        user["workspace_id"],
+        provider=provider,
+        base_url=base_url,
+        model=model,
+        api_key=str(api_key) if api_key else None,
+        enabled=enabled,
+    )
+    return ai_settings.masked_status(conn, user["workspace_id"])
+
+
+@api.get("/v1/dashboard/summary")
+def api_dashboard(request: Request, conn=Depends(get_db)):
+    user = auth.require_api_user(request)
+    return dashboard.dashboard_summary(conn, user["workspace_id"])
+
+
+@api.get("/v1/sources")
+def api_sources(request: Request, conn=Depends(get_db)):
+    user = auth.require_api_user(request)
+    rows = conn.execute(
+        "SELECT * FROM sources WHERE workspace_id IS NULL OR workspace_id = ? ORDER BY name",
+        (user["workspace_id"],),
+    ).fetchall()
+    return {"sources": rows_to_dicts(rows)}
+
+
+@api.post("/v1/sources")
+def api_create_source(request: Request, payload: dict, conn=Depends(get_db)):
+    user = auth.require_api_user(request)
+    name = (payload.get("name") or "").strip()
+    if not name:
+        raise HTTPException(status_code=422, detail="name wajib diisi")
+    from .db import new_id, utcnow
+
+    source_id = new_id()
+    conn.execute(
+        """INSERT INTO sources (id, workspace_id, name, source_type, base_url, terms_url,
+           coverage_description, enabled, created_at) VALUES (?,?,?,?,?,?,?,?,?)""",
+        (
+            source_id, user["workspace_id"], name, payload.get("source_type"),
+            payload.get("base_url"), payload.get("terms_url"),
+            payload.get("coverage_description"), 1 if payload.get("enabled", True) else 0, utcnow(),
+        ),
+    )
+    conn.commit()
+    return {"id": source_id, "name": name}
+
+
+@api.post("/v1/candidates")
+def api_create_candidate(request: Request, body: CandidateCreate, conn=Depends(get_db)):
+    user = auth.require_api_user(request)
+    try:
+        cand = add_candidate(
+            conn, user["workspace_id"], user["user_id"], body.url, source_id=body.source_id, note=body.note
+        )
+    except IntakeError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    return {"candidate": cand}
+
+
+@api.get("/v1/candidates")
+def api_list_candidates(
+    request: Request,
+    status: str | None = None,
+    category: str | None = None,
+    q: str | None = None,
+    conn=Depends(get_db),
+):
+    user = auth.require_api_user(request)
+    return {
+        "candidates": list_candidates(
+            conn, user["workspace_id"], status=status, category=category, search=q
+        )
+    }
+
+
+@api.get("/v1/candidates/{candidate_id}")
+def api_candidate(request: Request, candidate_id: str, conn=Depends(get_db)):
+    user = auth.require_api_user(request)
+    bundle = candidate_bundle(conn, user["workspace_id"], candidate_id)
+    if not bundle:
+        raise HTTPException(status_code=404, detail="Kandidat tidak ditemukan")
+    return bundle
+
+
+@api.post("/v1/discovery/import")
+def api_import(request: Request, body: ImportRequest, conn=Depends(get_db)):
+    user = auth.require_api_user(request)
+    return discovery.import_urls(
+        conn, user["workspace_id"], user["user_id"], body.urls, body.source_id, body.csv_text
+    )
+
+
+@api.post("/v1/candidates/{candidate_id}/inspect")
+def api_inspect(request: Request, candidate_id: str, conn=Depends(get_db)):
+    user = auth.require_api_user(request)
+    if not get_candidate(conn, user["workspace_id"], candidate_id):
+        raise HTTPException(status_code=404, detail="Kandidat tidak ditemukan")
+    job_id = jobs.enqueue(conn, user["workspace_id"], "inspection", {"candidate_id": candidate_id})
+    jobs.mark_running(conn, job_id)
+    try:
+        result = inspection.inspect_candidate(conn, user["workspace_id"], candidate_id)
+    except Exception as exc:  # noqa: BLE001
+        jobs.mark_finished(conn, job_id, False, str(exc))
+        raise HTTPException(status_code=500, detail=str(exc))
+    jobs.mark_finished(conn, job_id, True)
+    return {"job_id": job_id, **result}
+
+
+@api.post("/v1/candidates/{candidate_id}/analyze")
+def api_analyze(request: Request, candidate_id: str, conn=Depends(get_db)):
+    user = auth.require_api_user(request)
+    if not get_candidate(conn, user["workspace_id"], candidate_id):
+        raise HTTPException(status_code=404, detail="Kandidat tidak ditemukan")
+    return ai.analyze_candidate(conn, user["workspace_id"], candidate_id)
+
+
+@api.post("/v1/candidates/{candidate_id}/review")
+def api_review(request: Request, candidate_id: str, body: ReviewRequest, conn=Depends(get_db)):
+    user = auth.require_api_user(request)
+    try:
+        return record_review(
+            conn, user["workspace_id"], candidate_id, user["user_id"], body.decision, body.reason
+        )
+    except ReviewError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@api.post("/v1/candidates/{candidate_id}/prepare-submission")
+def api_prepare(request: Request, candidate_id: str, conn=Depends(get_db)):
+    user = auth.require_api_user(request)
+    try:
+        result = submissions.prepare_submission(
+            conn, user["workspace_id"], candidate_id, user["user_id"]
+        )
+    except submissions.SubmissionError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    return result
+
+
+@api.get("/v1/submissions/queue")
+def api_queue(request: Request, conn=Depends(get_db)):
+    user = auth.require_api_user(request)
+    return {"queue": submissions.list_queue(conn, user["workspace_id"])}
+
+
+@api.post("/v1/submissions/{submission_id}/record-result")
+def api_record_result(
+    request: Request, submission_id: str, body: RecordResultRequest, conn=Depends(get_db)
+):
+    user = auth.require_api_user(request)
+    try:
+        return submissions.record_result(
+            conn, user["workspace_id"], submission_id, user["user_id"],
+            body.organizer_status, body.organizer_reference, body.organizer_reason, body.submitted,
+        )
+    except submissions.SubmissionError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@api.get("/v1/export/candidates.csv")
+def api_export_csv(request: Request, conn=Depends(get_db)):
+    user = auth.require_api_user(request)
+    items = list_candidates(conn, user["workspace_id"])
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow(
+        ["id", "original_url", "hostname", "category", "lifecycle_status", "review_decision",
+         "organizer_status", "first_seen_at", "last_seen_at"]
+    )
+    for c in items:
+        writer.writerow(
+            [c["id"], c["original_url"], c["hostname"], c.get("category"), c["lifecycle_status"],
+             c.get("review_decision"), c.get("organizer_status"), c["first_seen_at"], c["last_seen_at"]]
+        )
+    return StreamingResponse(
+        iter([buf.getvalue()]), media_type="text/csv",
+        headers={"Content-Disposition": "attachment; filename=cidukdewa_candidates.csv"},
+    )
+
+
+@api.get("/v1/export/evidence/{candidate_id}")
+def api_export_evidence(request: Request, candidate_id: str, conn=Depends(get_db)):
+    user = auth.require_api_user(request)
+    bundle = candidate_bundle(conn, user["workspace_id"], candidate_id)
+    if not bundle:
+        raise HTTPException(status_code=404, detail="Kandidat tidak ditemukan")
+    manifest = {
+        "candidate": bundle["candidate"],
+        "observations": bundle["observations"],
+        "evidence": [
+            {**e, "sha256": e["sha256"], "byte_size": e["byte_size"]}
+            for e in bundle["evidence"]
+        ],
+        "classifications": [
+            {**c, "result": _safe_json(c["result"])} for c in bundle["classifications"]
+        ],
+    }
+    return JSONResponse(manifest)
+
+
+# --- helpers ---------------------------------------------------------------
+
+
+def _q(value: str) -> str:
+    from urllib.parse import quote_plus
+
+    return quote_plus(value)
+
+
+def _safe_json(value):
+    try:
+        return json.loads(value)
+    except Exception:
+        return value
+
+
+def run() -> None:  # pragma: no cover - entry point
+    import uvicorn
+
+    uvicorn.run("app.main:app", host="0.0.0.0", port=8000, reload=False)

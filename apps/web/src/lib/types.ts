@@ -1,0 +1,164 @@
+export type Category =
+  | "ONLINE_GAMBLING"
+  | "ILLEGAL_FINANCIAL_SERVICE_SUSPECTED"
+  | "PHISHING"
+  | "DIGITAL_SCAM"
+  | "OTHER_SUSPICIOUS_ACTIVITY"
+  | "BENIGN"
+  | "UNKNOWN";
+
+export interface ObservedFact {
+  claim: string;
+  evidence_ids: string[];
+  quote_or_observation: string;
+}
+
+export interface AIAnalysis {
+  category: Category;
+  triage_label: string;
+  confidence: number;
+  observed_facts: ObservedFact[];
+  inferences: { statement: string; basis_evidence_ids: string[] }[];
+  contradictory_evidence: { description: string; evidence_ids: string[] }[];
+  missing_information: { description: string }[];
+  benign_explanations_to_check: string[];
+  recommended_human_action: string;
+  recommended_reporting_channel: string;
+  not_a_legal_determination: boolean;
+}
+
+export interface Candidate {
+  id: string;
+  workspace_id: string;
+  original_url: string;
+  normalized_input_url: string | null;
+  hostname: string;
+  category: string | null;
+  lifecycle_status: string;
+  first_seen_at: string;
+  last_seen_at: string;
+  created_at: string;
+  updated_at: string;
+  source_name?: string | null;
+  review_decision?: string | null;
+  organizer_status?: string | null;
+}
+
+export interface Observation {
+  id: string;
+  observed_url: string;
+  final_url: string | null;
+  http_status: number | null;
+  content_type: string | null;
+  page_title: string | null;
+  meta_description: string | null;
+  visible_text_excerpt: string | null;
+  redirect_chain: string;
+  observed_at: string;
+  inspection_status: string;
+}
+
+export interface Evidence {
+  id: string;
+  evidence_type: string;
+  storage_path: string | null;
+  sha256: string | null;
+  mime_type: string | null;
+  byte_size: number | null;
+  captured_at: string;
+  description: string | null;
+}
+
+export interface Classification {
+  id: string;
+  model_provider: string;
+  model_name: string;
+  prompt_version: string;
+  category: string;
+  triage_label: string;
+  confidence: number | null;
+  result: string;
+  created_at: string;
+}
+
+export interface ReviewDecision {
+  id: string;
+  decision: "APPROVE" | "REJECT" | "NEEDS_MORE_EVIDENCE";
+  reason: string;
+  created_at: string;
+}
+
+export interface Submission {
+  id: string;
+  contest_normalized_url: string;
+  organizer_status: string;
+  organizer_reference: string | null;
+  submitted_at: string | null;
+  created_at: string;
+}
+
+export interface CandidateBundle {
+  candidate: Candidate;
+  sources: { source_name: string | null; source_record_url: string | null; retrieved_at: string }[];
+  observations: Observation[];
+  evidence: Evidence[];
+  classifications: Classification[];
+  reviews: ReviewDecision[];
+  submissions: Submission[];
+}
+
+export interface DashboardSummary {
+  total_candidates: number;
+  inspected: number;
+  awaiting_review: number;
+  approved: number;
+  ready_to_submit: number;
+  submitted: number;
+  organizer_valid: number;
+  organizer_rejected: number;
+  organizer_duplicate: number;
+  internal_duplicates: number;
+  points: number;
+  by_category: { category: string; count: number }[];
+  by_source: { source: string; count: number }[];
+}
+
+export interface Source {
+  id: string;
+  name: string;
+  source_type: string | null;
+  base_url: string | null;
+  coverage_description: string | null;
+  enabled: boolean;
+}
+
+export interface QueueItem {
+  submission_id: string;
+  contest_normalized_url: string;
+  organizer_status: string;
+  organizer_reference: string | null;
+  submitted_at: string | null;
+  created_at: string;
+  candidate_id: string;
+  original_url: string;
+  category: string | null;
+  hostname: string;
+  lifecycle_status: string;
+}
+
+export interface AiSettings {
+  source: "workspace" | "environment" | "none";
+  enabled: boolean;
+  provider: string;
+  base_url: string;
+  model: string;
+  has_api_key: boolean;
+  api_key_masked: string;
+}
+
+export interface User {
+  user_id: string;
+  workspace_id: string;
+  email: string;
+  role: string;
+}

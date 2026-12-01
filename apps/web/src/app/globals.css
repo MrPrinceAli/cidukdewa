@@ -1,0 +1,33 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 219 36% 8%;
+    --foreground: 215 30% 92%;
+    --card: 214 38% 12%;
+    --border: 214 33% 22%;
+    --muted: 213 30% 65%;
+    --accent: 187 87% 53%;
+    --primary: 187 87% 53%;
+    --success: 161 76% 51%;
+    --warning: 45 96% 56%;
+    --danger: 0 90% 71%;
+  }
+
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background-image: radial-gradient(1200px 600px at 80% -10%, hsl(219 42% 16%) 0%, hsl(var(--background)) 55%);
+  }
+}
+
+@layer utilities {
+  .text-muted-foreground { color: hsl(var(--muted)); }
+  .font-mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .truncate-1 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+}

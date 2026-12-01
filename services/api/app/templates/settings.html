@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block crumb %}Settings{% endblock %}
+{% block content %}
+<h1>Settings</h1>
+<p class="muted small">Konfigurasi workspace, status provider AI, dan source registry. Nilai rahasia tidak pernah ditampilkan.</p>
+
+<div class="grid cols-2" style="margin-top:16px;">
+  <div class="card">
+    <div class="card-head"><h2>Workspace</h2></div>
+    <dl class="kv">
+      <dt>Nama</dt><dd>Default Workspace</dd>
+      <dt>Mode</dt><dd>Single-user lokal (Supabase Auth untuk produksi)</dd>
+      <dt>Lingkungan</dt><dd>{{ app_env }}</dd>
+      <dt>Peran Anda</dt><dd>{{ user.role }}</dd>
+    </dl>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>AI Provider</h2>
+      {% if ai_enabled %}<span class="badge green">enabled</span>{% else %}<span class="badge amber">disabled</span>{% endif %}
+    </div>
+    <dl class="kv">
+      <dt>Provider</dt><dd>{{ provider }}</dd>
+      <dt>Model</dt><dd class="mono">{{ model }}</dd>
+      <dt>API key</dt><dd>{{ 'tersimpan di server (tidak ditampilkan)' if ai_enabled else 'belum diatur' }}</dd>
+    </dl>
+    {% if not ai_enabled %}
+    <p class="hint" style="margin-top:10px;">Atur <code>DEEPSEEK_API_KEY</code> di environment server untuk mengaktifkan analisis AI. Intake, inspeksi, evidence, dan review tetap berjalan tanpa AI.</p>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card" style="margin-top:16px;">
+  <div class="card-head"><h2>Source Registry</h2></div>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Nama</th><th>Tipe</th><th>Cakupan</th><th>Status</th></tr></thead>
+    <tbody>
+    {% for s in sources %}
+      <tr>
+        <td><strong>{{ s.name }}</strong>{% if s.base_url %}<div class="small muted mono">{{ s.base_url }}</div>{% endif %}</td>
+        <td class="small">{{ s.source_type or '-' }}</td>
+        <td class="small muted">{{ s.coverage_description or '-' }}</td>
+        <td>{% if s.enabled %}<span class="badge green">enabled</span>{% else %}<span class="badge neutral">disabled</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<div class="card" style="margin-top:16px;">
+  <div class="card-head"><h2>Keamanan &amp; Kepesertaan</h2></div>
+  <div class="disclaimer">Inspeksi hanya halaman publik via GET pasif. SSRF (loopback/private/link-local/metadata), kredensial, port non-standar, IP literal, dan redirect ke jaringan privat diblokir. Tidak ada form, login, download, atau transaksi.</div>
+  <p class="hint" style="margin-top:10px;">Selalu periksa ulang aturan resmi kompetisi sebelum submit. Jangan commit <code>.env</code> atau kredensial.</p>
+</div>
+{% endblock %}

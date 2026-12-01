@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge, category_badge %}
+{% block title %}Dashboard{% endblock %}
+{% block crumb %}Dashboard{% endblock %}
+{% block content %}
+<div class="card-head">
+  <div>
+    <h1>Dashboard</h1>
+    <p class="muted small">Metrik intelijen. Poin hanya dihitung dari status organizer <strong>VALID</strong>.</p>
+  </div>
+  <div class="row">
+    <a class="btn" href="/api/v1/export/candidates.csv">Export CSV</a>
+    <a class="btn primary" href="/discovery">+ Tambah Kandidat</a>
+  </div>
+</div>
+
+<div class="grid cols-4" style="margin-bottom:16px;">
+  <div class="card"><div class="metric">{{ summary.total_candidates }}</div><div class="metric-label">Kandidat Ditemukan</div></div>
+  <div class="card"><div class="metric cyan">{{ summary.inspected }}</div><div class="metric-label">Sudah Diinspeksi</div></div>
+  <div class="card"><div class="metric amber">{{ summary.awaiting_review }}</div><div class="metric-label">Menunggu Review</div></div>
+  <div class="card"><div class="metric green">{{ summary.ready_to_submit }}</div><div class="metric-label">Siap Submit</div></div>
+</div>
+
+<div class="grid cols-4" style="margin-bottom:16px;">
+  <div class="card"><div class="metric">{{ summary.submitted }}</div><div class="metric-label">Terkirim</div></div>
+  <div class="card"><div class="metric green">{{ summary.organizer_valid }}</div><div class="metric-label">Valid (Panitia)</div></div>
+  <div class="card"><div class="metric red">{{ summary.organizer_rejected }}</div><div class="metric-label">Ditolak</div></div>
+  <div class="card"><div class="metric amber">{{ summary.internal_duplicates }}</div><div class="metric-label">Duplikat Internal</div></div>
+</div>
+
+<div class="grid cols-3">
+  <div class="card">
+    <div class="card-head"><h2>Kandidat per Kategori</h2></div>
+    {% if summary.by_category %}
+    <table>
+      <tbody>
+      {% for row in summary.by_category %}
+        <tr><td>{{ category_badge(row.category) }}</td><td style="text-align:right; font-weight:600;">{{ row.count }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<div class="empty">Belum ada data kategori.</div>{% endif %}
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>Kandidat per Sumber</h2></div>
+    {% if summary.by_source %}
+    <table>
+      <tbody>
+      {% for row in summary.by_source %}
+        <tr><td>{{ row.source }}</td><td style="text-align:right; font-weight:600;">{{ row.count }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<div class="empty">Belum ada data sumber.</div>{% endif %}
+  </div>
+  <div class="card">
+    <div class="card-head"><h2>Skor Kompetisi</h2></div>
+    <div class="metric green" style="font-size:44px;">{{ summary.points }}</div>
+    <div class="metric-label">Poin (organizer VALID)</div>
+    <div class="divider"></div>
+    <p class="hint">Hanya entri yang ditandai <strong>VALID</strong> oleh panitia yang dihitung. Submit tetap manual lewat portal resmi.</p>
+  </div>
+</div>
+
+<div class="card" style="margin-top:16px;">
+  <div class="card-head"><h2>Aktivitas Terbaru</h2><a class="small" href="/candidates">Lihat semua</a></div>
+  {% if recent %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>URL</th><th>Host</th><th>Kategori</th><th>Status</th><th>Dibuat</th></tr></thead>
+    <tbody>
+    {% for c in recent %}
+      <tr>
+        <td><a href="/candidates/{{ c.id }}">{{ c.original_url|truncate(60) }}</a></td>
+        <td class="mono small">{{ c.hostname }}</td>
+        <td>{{ category_badge(c.category) }}</td>
+        <td>{{ status_badge(c.lifecycle_status) }}</td>
+        <td class="small muted">{{ c.created_at[:19] }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<div class="empty">Belum ada kandidat. Mulai dari halaman Discovery.</div>{% endif %}
+</div>
+{% endblock %}

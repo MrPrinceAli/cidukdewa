@@ -1,0 +1,47 @@
+services:
+  api:
+    build: ./services/api
+    env_file: .env
+    environment:
+      APP_ENV: production
+      SQLITE_PATH: /data/cidukdewa.db
+      EVIDENCE_DIR: /data/evidence
+      WEB_ORIGIN: http://localhost:3000
+      CRAWLER_URL: http://crawler:8100
+      WORKER_SHARED_SECRET: ${WORKER_SHARED_SECRET:-dev-worker-secret}
+    volumes:
+      - ciduk_data:/data
+    ports:
+      - "8000:8000"
+
+  crawler:
+    build: ./services/crawler
+    environment:
+      WORKER_SHARED_SECRET: ${WORKER_SHARED_SECRET:-dev-worker-secret}
+      MAX_REDIRECTS: "3"
+    ports:
+      - "8100:8100"
+
+  gateway:
+    build: ./services/gateway
+    environment:
+      UPSTREAM_URL: http://api:8000
+      GATEWAY_PORT: "8080"
+      GATEWAY_RATE_MAX: "240"
+    depends_on:
+      - api
+    ports:
+      - "8080:8080"
+
+  web:
+    build:
+      context: ./apps/web
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8000
+    depends_on:
+      - api
+    ports:
+      - "3000:3000"
+
+volumes:
+  ciduk_data:

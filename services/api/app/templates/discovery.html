@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Discovery{% endblock %}
+{% block crumb %}Discovery &amp; Import{% endblock %}
+{% block content %}
+<h1>Discovery &amp; Import</h1>
+<p class="muted small">Kumpulkan kandidat dari input manual atau CSV. Setiap kandidat menyimpan provenance sumber.</p>
+
+<div class="grid cols-2" style="margin-top:16px;">
+  <div class="card">
+    <div class="card-head"><h2>Tambah Satu URL</h2></div>
+    <form method="post" action="/discovery/add">
+      <div class="field">
+        <label for="url">URL</label>
+        <input type="url" id="url" name="url" placeholder="https://contoh-domain.tld/path" required>
+      </div>
+      <div class="field">
+        <label for="source_id">Sumber</label>
+        <select id="source_id" name="source_id">
+          <option value="">Manual / tidak ditentukan</option>
+          {% for s in sources %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <button class="btn primary">Tambah Kandidat</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>Import CSV</h2></div>
+    <form method="post" action="/discovery/import">
+      <div class="field">
+        <label for="csv_text">Isi CSV (kolom pertama = URL, atau kolom bernama "url")</label>
+        <textarea id="csv_text" name="csv_text" placeholder="url&#10;https://a.example.tld&#10;https://b.example.tld/path"></textarea>
+      </div>
+      <div class="field">
+        <label for="source_id">Sumber</label>
+        <select id="source_id" name="source_id">
+          <option value="">Manual / tidak ditentukan</option>
+          {% for s in sources %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}
+        </select>
+      </div>
+      <button class="btn primary">Import</button>
+    </form>
+  </div>
+</div>
+
+<div class="card" style="margin-top:16px;">
+  <div class="card-head"><h2>Source Registry</h2></div>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Nama</th><th>Tipe</th><th>Cakupan</th><th>Status</th></tr></thead>
+    <tbody>
+    {% for s in sources %}
+      <tr>
+        <td><strong>{{ s.name }}</strong>{% if s.base_url %}<div class="small muted mono">{{ s.base_url }}</div>{% endif %}</td>
+        <td class="small">{{ s.source_type or '-' }}</td>
+        <td class="small muted">{{ s.coverage_description or '-' }}</td>
+        <td>{% if s.enabled %}<span class="badge green">enabled</span>{% else %}<span class="badge neutral">disabled</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<div class="card" style="margin-top:16px;">
+  <div class="card-head"><h2>Discovery Runs</h2></div>
+  {% if runs %}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Mulai</th><th>Sumber</th><th>Status</th><th>Item</th></tr></thead>
+    <tbody>
+    {% for r in runs %}
+      <tr>
+        <td class="small muted">{{ r.started_at[:19] }}</td>
+        <td class="small">{{ r.source_name or 'Manual' }}</td>
+        <td><span class="badge {{ 'green' if r.status == 'completed' else 'amber' }}">{{ r.status }}</span></td>
+        <td>{{ r.items_found }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% else %}<div class="empty">Belum ada discovery run.</div>{% endif %}
+</div>
+{% endblock %}

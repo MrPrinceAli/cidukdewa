@@ -1,0 +1,50 @@
+stages:
+  - test
+  - security
+  - build
+
+variables:
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  NEXT_TELEMETRY_DISABLED: "1"
+
+python-api:
+  stage: test
+  image: python:3.12-slim
+  before_script:
+    - pip install --no-cache-dir -e "./services/api[dev]"
+  script:
+    - cd services/api && pytest -q
+
+python-crawler:
+  stage: test
+  image: python:3.12-slim
+  before_script:
+    - pip install --no-cache-dir -e "./services/crawler[dev]"
+  script:
+    - cd services/crawler && pytest -q
+
+web-build:
+  stage: build
+  image: node:20-alpine
+  before_script:
+    - cd apps/web && npm install --no-audit --no-fund
+  script:
+    - cd apps/web && npm run build
+  artifacts:
+    paths:
+      - apps/web/.next
+
+rust-gateway:
+  stage: test
+  image: rust:1.82-slim
+  script:
+    - cd services/gateway && cargo test --verbose
+
+security-tests:
+  stage: security
+  image: python:3.12-slim
+  before_script:
+    - pip install --no-cache-dir -e "./services/api[dev]"
+  script:
+    - cd services/api && pytest -q tests/test_url_normalize.py tests/test_ssrf.py
+  allow_failure: false

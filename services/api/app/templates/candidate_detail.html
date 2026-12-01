@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge, category_badge, organizer_badge %}
+{% block title %}Candidate Detail{% endblock %}
+{% block crumb %}Candidate Detail{% endblock %}
+{% block content %}
+{% set c = bundle.candidate %}
+<div class="card-head">
+  <div style="min-width:0;">
+    <div class="row" style="gap:8px; margin-bottom:6px;">
+      {{ status_badge(c.lifecycle_status) }}
+      {{ category_badge(c.category) }}
+    </div>
+    <h1 style="word-break:break-all;">{{ c.original_url }}</h1>
+    <p class="muted small mono">{{ c.hostname }} · pertama {{ c.first_seen_at[:19] }} · terakhir {{ c.last_seen_at[:19] }}</p>
+  </div>
+  <a class="btn" href="/candidates">← Kembali</a>
+</div>
+
+<div class="card" style="margin-bottom:16px;">
+  <div class="row">
+    <form method="post" action="/candidates/{{ c.id }}/inspect" class="inline">
+      <button class="btn primary">Inspeksi Sekarang</button>
+    </form>
+    <form method="post" action="/candidates/{{ c.id }}/analyze" class="inline">
+      <button class="btn" {{ 'disabled' if not ai_enabled }}>Analisis AI</button>
+    </form>
+    <form method="post" action="/candidates/{{ c.id }}/prepare" class="inline">
+      <button class="btn green">Siapkan ke Antrean Submit</button>
+    </form>
+    <div class="spacer"></div>
+    <a class="btn" href="/api/v1/export/evidence/{{ c.id }}">Export Evidence (JSON)</a>
+  </div>
+  {% if not ai_enabled %}
+  <p class="hint" style="margin-top:10px;">AI dinonaktifkan: atur <code>DEEPSEEK_API_KEY</code> untuk mengaktifkan analisis. Intake, inspeksi, evidence, dan review tetap berfungsi.</p>
+  {% endif %}
+  <div class="disclaimer" style="margin-top:12px;">AI analysis is an investigative aid, not a legal determination. A blocked page or threat-feed match does not by itself prove illegal activity.</div>
+</div>
+
+<div class="grid cols-2">
+  <div class="card">
+    <div class="card-head"><h2>Provenance Sumber</h2></div>
+    {% if bundle.sources %}
+    <table>
+      <tbody>
+      {% for s in bundle.sources %}
+        <tr>
+          <td><strong>{{ s.source_name or 'Manual' }}</strong><div class="small muted mono">{{ s.source_record_url or '-' }}</div></td>
+          <td class="small muted">{{ s.retrieved_at[:19] }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}<div class="empty">Tidak ada provenance sumber.</div>{% endif %}
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>Observasi Publik</h2></div>
+    {% if bundle.observations %}
+    {% for o in bundle.observations %}
+      <div style="margin-bottom:12px;">
+        <div class="row" style="gap:8px;">
+          <span class="badge {{ 'green' if o.inspection_status == 'OK' else 'red' }}">{{ o.inspection_status }}</span>
+          <span class="small muted">{{ o.observed_at[:19] }}</span>
+          {% if o.http_status %}<span class="small muted">HTTP {{ o.http_status }}</span>{% endif %}
+        </div>
+        {% if o.page_title %}<div style="margin-top:6px;"><strong>{{ o.page_title }}</strong></div>{% endif %}
+        {% if o.meta_description %}<div class="small muted">{{ o.meta_description|truncate(180) }}</div>{% endif %}
+        {% if o.final_url and o.final_url != o.observed_url %}<div class="small muted mono">final: {{ o.final_url }}</div>{% endif %}
+      </div>
+    {% endfor %}
+    {% else %}<div class="empty">Belum ada observasi. Jalankan inspeksi.</div>{% endif %}
+  </div>
+</div>
+
+<div class="card" style="margin-top:16px;">
+  <div class="card-head"><h2>Analisis AI Terbaru</h2>
+    {% if bundle.classifications %}<span class="small muted">{{ bundle.classifications[0].model_provider }}/{{ bundle.classifications[0].model_name }} · {{ bundle.classifications[0].prompt_version }}</span>{% endif %}
+  </div>
+  {% if latest_ai %}
+    <div class="row" style="gap:8px; margin-bottom:10px;">
+      {{ category_badge(latest_ai.category) }}
+      <span class="badge amber">{{ latest_ai.triage_label }}</span>
+      <span class="badge neutral">confidence {{ '%.2f'|format(latest_ai.confidence or 0) }}</span>
+    </div>
+    {% if latest_ai.observed_facts %}
+      <div class="section-title">Observed facts</div>
+      <ul class="small">
+      {% for f in latest_ai.observed_facts %}
+        <li><strong>{{ f.claim }}</strong>{% if f.quote_or_observation %} — <em>"{{ f.quote_or_observation }}"</em>{% endif %}
+          <span class="muted">[{{ f.evidence_ids|join(', ') }}]</span></li>
+      {% endfor %}
+      </ul>
+    {% endif %}
+    <div class="grid cols-2">
+      <div>
+        <div class="section-title">Contradictory evidence</div>
+        {% if latest_ai.contradictory_evidence %}
+        <ul class="small">{% for x in latest_ai.contradictory_evidence %}<li>{{ x.description }}</li>{% endfor %}</ul>
+        {% else %}<div class="small muted">Tidak ada.</div>{% endif %}
+      </div>
+      <div>
+        <div class="section-title">Missing information</div>
+        {% if latest_ai.missing_information %}
+        <ul class="small">{% for x in latest_ai.missing_information %}<li>{{ x.description }}</li>{% endfor %}</ul>
+        {% else %}<div class="small muted">Tidak ada.</div>{% endif %}
+      </div>
+    </div>
+    {% if latest_ai.benign_explanations_to_check %}
+      <div class="section-title">Benign explanations to check</div>
+      <ul class="small">{% for x in latest_ai.benign_explanations_to_check %}<li>{{ x }}</li>{% endfor %}</ul>
+    {% endif %}
+    <div class="disclaimer" style="margin-top:10px;">{{ 'not_a_legal_determination: true' if latest_ai.not_a_legal_determination else '' }}</div>
+  {% else %}
+    <div class="empty">Belum ada analisis AI.</div>
+  {% endif %}
+</div>
+
+<div class="grid cols-2" style="margin-top:16px;">
+  <div class="card">
+    <div class="card-head"><h2>Evidence</h2></div>
+    {% if bundle.evidence %}
+    <div class="stack">
+    {% for e in bundle.evidence %}
+      <div>
+        <div class="row" style="gap:8px;">
+          <span class="badge cyan">{{ e.evidence_type }}</span>
+          <span class="small muted">{{ e.byte_size }} B</span>
+          <a class="small" href="/evidence/{{ e.id }}" target="_blank">lihat berkas</a>
+        </div>
+        <div class="small muted mono" style="word-break:break-all;">sha256: {{ e.sha256 }}</div>
+        {% if e.mime_type and e.mime_type.startswith('image/') %}
+          <img class="thumb" src="/evidence/{{ e.id }}" alt="screenshot" style="margin-top:8px;">
+        {% endif %}
+      </div>
+    {% endfor %}
+    </div>
+    {% else %}<div class="empty">Belum ada evidence tersimpan.</div>{% endif %}
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h2>Keputusan Review</h2></div>
+    <form method="post" action="/candidates/{{ c.id }}/review">
+      <div class="field">
+        <label>Keputusan</label>
+        <select name="decision" required>
+          <option value="APPROVE">APPROVE (setujui internal)</option>
+          <option value="REJECT">REJECT</option>
+          <option value="NEEDS_MORE_EVIDENCE">NEEDS_MORE_EVIDENCE</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Alasan (wajib)</label>
+        <textarea name="reason" required placeholder="Jelaskan dasar keputusan berdasarkan evidence..."></textarea>
+      </div>
+      <button class="btn green">Simpan Keputusan</button>
+    </form>
+    {% if bundle.reviews %}
+      <div class="section-title">Riwayat Review</div>
+      <div class="stack small">
+      {% for r in bundle.reviews %}
+        <div><span class="badge {{ 'green' if r.decision == 'APPROVE' else ('red' if r.decision == 'REJECT' else 'amber') }}">{{ r.decision }}</span>
+          <span class="muted">{{ r.created_at[:19] }}</span><div>{{ r.reason }}</div></div>
+      {% endfor %}
+      </div>
+    {% endif %}
+  </div>
+</div>
+
+{% if bundle.submissions %}
+<div class="card" style="margin-top:16px;">
+  <div class="card-head"><h2>Submission</h2></div>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>Contest key</th><th>Status organizer</th><th>Referensi</th><th>Submitted</th></tr></thead>
+    <tbody>
+    {% for s in bundle.submissions %}
+      <tr>
+        <td class="mono small">{{ s.contest_normalized_url }}</td>
+        <td>{{ organizer_badge(s.organizer_status) }}</td>
+        <td class="small">{{ s.organizer_reference or '-' }}</td>
+        <td class="small muted">{{ s.submitted_at[:19] if s.submitted_at else '-' }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

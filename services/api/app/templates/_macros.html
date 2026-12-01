@@ -1,0 +1,41 @@
+{% macro status_badge(status) -%}
+{%- set colors = {
+  'DISCOVERED': 'neutral',
+  'QUEUED_FOR_INSPECTION': 'info',
+  'INSPECTED': 'cyan',
+  'AI_ANALYZED': 'cyan',
+  'NEEDS_REVIEW': 'amber',
+  'HUMAN_APPROVED': 'green',
+  'READY_TO_SUBMIT': 'green',
+  'SUBMITTED': 'green',
+  'REJECTED_BY_REVIEW': 'red',
+  'BENIGN': 'neutral',
+  'INSUFFICIENT_EVIDENCE': 'amber',
+  'UNREACHABLE': 'red',
+  'UNSAFE_TO_INSPECT': 'red',
+  'INVALID_CONTEST_URL': 'red',
+  'INTERNAL_DUPLICATE': 'amber',
+  'ARCHIVED': 'neutral'
+} -%}
+<span class="badge {{ colors.get(status, 'neutral') }}">{{ status }}</span>
+{%- endmacro %}
+
+{% macro organizer_badge(status) -%}
+{%- set colors = {
+  'NOT_SUBMITTED': 'neutral',
+  'PENDING': 'amber',
+  'VALID': 'green',
+  'REJECTED': 'red',
+  'DUPLICATE': 'amber',
+  'DISQUALIFIED': 'red'
+} -%}
+<span class="badge {{ colors.get(status, 'neutral') }}">{{ status or 'NOT_SUBMITTED' }}</span>
+{%- endmacro %}
+
+{% macro category_badge(category) -%}
+{%- if category -%}
+<span class="badge info">{{ category }}</span>
+{%- else -%}
+<span class="badge neutral">UNCLASSIFIED</span>
+{%- endif -%}
+{%- endmacro %}

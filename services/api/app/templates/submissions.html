@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% from "_macros.html" import organizer_badge, category_badge %}
+{% block title %}Submission Queue{% endblock %}
+{% block crumb %}Submission Queue{% endblock %}
+{% block content %}
+<div class="card-head">
+  <div>
+    <h1>Submission Queue</h1>
+    <p class="muted small">Hanya kandidat yang disetujui manusia, valid aturan kontes, dan non-duplikat internal.</p>
+  </div>
+  <a class="btn" href="/api/v1/export/candidates.csv">Export CSV</a>
+</div>
+
+<div class="grid cols-4" style="margin:16px 0;">
+  <div class="card"><div class="metric green">{{ summary.points }}</div><div class="metric-label">Poin (VALID)</div></div>
+  <div class="card"><div class="metric cyan">{{ summary.ready_to_submit }}</div><div class="metric-label">Siap Submit</div></div>
+  <div class="card"><div class="metric">{{ summary.submitted }}</div><div class="metric-label">Terkirim</div></div>
+  <div class="card"><div class="metric amber">{{ summary.organizer_duplicate }}</div><div class="metric-label">Duplikat Panitia</div></div>
+</div>
+
+<div class="card pad-0">
+  <div class="table-wrap">
+  <table>
+    <thead>
+      <tr><th>URL</th><th>Contest key</th><th>Kategori</th><th>Status</th><th>Catat Hasil</th></tr>
+    </thead>
+    <tbody>
+    {% for q in queue %}
+      <tr>
+        <td>
+          <a href="/candidates/{{ q.candidate_id }}">{{ q.original_url|truncate(48) }}</a>
+          <div><button class="btn sm" data-copy="{{ q.original_url }}">Salin URL</button></div>
+        </td>
+        <td class="mono small">{{ q.contest_normalized_url }}</td>
+        <td>{{ category_badge(q.category) }}</td>
+        <td>{{ organizer_badge(q.organizer_status) }}</td>
+        <td>
+          <form method="post" action="/submissions/{{ q.submission_id }}/result" class="stack" style="gap:6px;">
+            <select name="organizer_status">
+              <option value="NOT_SUBMITTED" {{ 'selected' if q.organizer_status == 'NOT_SUBMITTED' }}>NOT_SUBMITTED</option>
+              <option value="PENDING" {{ 'selected' if q.organizer_status == 'PENDING' }}>PENDING</option>
+              <option value="VALID" {{ 'selected' if q.organizer_status == 'VALID' }}>VALID</option>
+              <option value="REJECTED" {{ 'selected' if q.organizer_status == 'REJECTED' }}>REJECTED</option>
+              <option value="DUPLICATE" {{ 'selected' if q.organizer_status == 'DUPLICATE' }}>DUPLICATE</option>
+              <option value="DISQUALIFIED" {{ 'selected' if q.organizer_status == 'DISQUALIFIED' }}>DISQUALIFIED</option>
+            </select>
+            <input type="text" name="organizer_reference" value="{{ q.organizer_reference or '' }}" placeholder="Referensi entri (opsional)">
+            <input type="text" name="organizer_reason" placeholder="Alasan organizer (opsional)">
+            <button class="btn sm primary">Simpan</button>
+          </form>
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5"><div class="empty">Antrean kosong. Setujui kandidat di Review Workspace lalu klik "Siapkan ke Antrean Submit".</div></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+
+<p class="hint" style="margin-top:12px;">Submit dilakukan manual melalui portal resmi. Aplikasi tidak mengotomasi portal panitia. Skor hanya menghitung status organizer VALID.</p>
+<script>
+document.querySelectorAll('[data-copy]').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    var text = btn.getAttribute('data-copy');
+    navigator.clipboard.writeText(text).then(function () {
+      var old = btn.textContent; btn.textContent = 'Tersalin'; setTimeout(function(){ btn.textContent = old; }, 1200);
+    });
+  });
+});
+</script>
+{% endblock %}

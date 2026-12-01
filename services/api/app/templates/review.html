@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge, category_badge %}
+{% block title %}Review Workspace{% endblock %}
+{% block crumb %}Review Workspace{% endblock %}
+{% block content %}
+<h1>Review Workspace</h1>
+<p class="muted small">Kandidat yang menunggu keputusan manusia. AI tidak pernah menyetujui atau submit otomatis.</p>
+
+<div class="card pad-0" style="margin-top:16px;">
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th>URL</th><th>Kategori</th><th>Status</th><th>Terlihat</th><th>Aksi</th></tr></thead>
+    <tbody>
+    {% for c in items %}
+      <tr>
+        <td><a href="/candidates/{{ c.id }}">{{ c.original_url|truncate(64) }}</a></td>
+        <td>{{ category_badge(c.category) }}</td>
+        <td>{{ status_badge(c.lifecycle_status) }}</td>
+        <td class="small muted">{{ c.last_seen_at[:19] }}</td>
+        <td><a class="btn sm primary" href="/candidates/{{ c.id }}">Buka Review</a></td>
+      </tr>
+    {% else %}
+      <tr><td colspan="5"><div class="empty">Tidak ada kandidat menunggu review. Jalankan inspeksi/AI terlebih dahulu.</div></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endblock %}

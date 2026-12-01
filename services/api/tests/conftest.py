@@ -1,0 +1,46 @@
+"""Test configuration. Sets isolated runtime paths before the app is imported."""
+import os
+import shutil
+import tempfile
+
+_TMP = tempfile.mkdtemp(prefix="cidukdewa-tests-")
+os.environ["SQLITE_PATH"] = os.path.join(_TMP, "test.db")
+os.environ["EVIDENCE_DIR"] = os.path.join(_TMP, "evidence")
+os.environ["SESSION_SECRET"] = "test-secret-key"
+os.environ["APP_ENV"] = "test"
+os.environ["DEV_USER_EMAIL"] = "analyst@cidukdewa.local"
+os.environ["DEV_USER_PASSWORD"] = "cidukdewa"
+os.environ["DEEPSEEK_API_KEY"] = ""
+
+import pytest  # noqa: E402
+
+from app.config import get_settings  # noqa: E402
+from app.db import connect, init_db  # noqa: E402
+
+_TABLES_CHILD_FIRST = [
+    "audit_events",
+    "jobs",
+    "submissions",
+    "review_decisions",
+    "classifications",
+    "evidence",
+    "observations",
+    "candidate_sources",
+    "candidates",
+    "discovery_runs",
+    "workspace_ai_settings",
+]
+
+
+@pytest.fixture(autouse=True)
+def reset_state():
+    init_db()
+    conn = connect()
+    try:
+        for table in _TABLES_CHILD_FIRST:
+            conn.execute(f"DELETE FROM {table}")  # noqa: S608 - fixed table list
+        conn.commit()
+    finally:
+        conn.close()
+    shutil.rmtree(get_settings().evidence_dir, ignore_errors=True)
+    yield

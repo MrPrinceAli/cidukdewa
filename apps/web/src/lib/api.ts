@@ -1,0 +1,94 @@
+import type { AiSettings, CandidateBundle, Candidate, DashboardSummary, QueueItem, Source, User } from "./types";
+
+export const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${API_URL}${path}`, {
+    credentials: "include",
+    ...init,
+    headers: {
+      ...(init?.body ? { "Content-Type": "application/json" } : {}),
+      ...(init?.headers || {}),
+    },
+  });
+  const text = await res.text();
+  let data: unknown = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    data = null;
+  }
+  if (!res.ok) {
+    const message =
+      (data as { detail?: string } | null)?.detail || `Permintaan gagal (${res.status})`;
+    throw new ApiError(res.status, message);
+  }
+  return data as T;
+}
+
+export const api = {
+  login: (email: string, password: string) =>
+    request<{ user: User }>("/api/v1/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    }),
+  logout: () => request<{ status: string }>("/api/v1/auth/logout", { method: "POST" }),
+  me: () => request<{ user: User }>("/api/v1/me"),
+  dashboard: () => request<DashboardSummary>("/api/v1/dashboard/summary"),
+  sources: () => request<{ sources: Source[] }>("/api/v1/sources"),
+  createSource: (payload: Record<string, unknown>) =>
+    request<{ id: string }>("/api/v1/sources", { method: "POST", body: JSON.stringify(payload) }),
+  addCandidate: (url: string, source_id?: string) =>
+    request<{ candidate: Candidate }>("/api/v1/candidates", {
+      method: "POST",
+      body: JSON.stringify({ url, source_id }),
+    }),
+  importUrls: (payload: { urls?: string[]; csv_text?: string; source_id?: string }) =>
+    request<{ accepted: number; rejected: { url: string; reason: string }[]; duplicates: number }>(
+      "/api/v1/discovery/import",
+      { method: "POST", body: JSON.stringify(payload) },
+    ),
+  candidates: (params: { status?: string; category?: string; q?: string }) => {
+    const search = new URLSearchParams();
+    if (params.status) search.set("status", params.status);
+    if (params.category) search.set("category", params.category);
+    if (params.q) search.set("q", params.q);
+    const qs = search.toString();
+    return request<{ candidates: Candidate[] }>(`/api/v1/candidates${qs ? `?${qs}` : ""}`);
+  },
+  candidate: (id: string) => request<CandidateBundle>(`/api/v1/candidates/${id}`),
+  inspect: (id: string) => request<Record<string, unknown>>(`/api/v1/candidates/${id}/inspect`, { method: "POST" }),
+  analyze: (id: string) => request<Record<string, unknown>>(`/api/v1/candidates/${id}/analyze`, { method: "POST" }),
+  review: (id: string, decision: string, reason: string) =>
+    request<Record<string, unknown>>(`/api/v1/candidates/${id}/review`, {
+      method: "POST",
+      body: JSON.stringify({ decision, reason }),
+    }),
+  prepareSubmission: (id: string) =>
+    request<{ status: string; normalized_key?: string; submission_id?: string; message?: string }>(
+      `/api/v1/candidates/${id}/prepare-submission`,
+      { method: "POST" },
+    ),
+  queue: () => request<{ queue: QueueItem[] }>("/api/v1/submissions/queue"),
+  recordResult: (id: string, payload: Record<string, unknown>) =>
+    request<Record<string, unknown>>(`/api/v1/submissions/${id}/record-result`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  aiSettings: () => request<AiSettings>("/api/v1/settings/ai"),
+  saveAiSettings: (payload: {
+    provider: string;
+    base_url: string;
+    model: string;
+    api_key?: string;
+    enabled: boolean;
+  }) => request<AiSettings>("/api/v1/settings/ai", { method: "PUT", body: JSON.stringify(payload) }),
+};

@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% from "_macros.html" import status_badge, category_badge, organizer_badge %}
+{% block title %}Candidate Explorer{% endblock %}
+{% block crumb %}Candidate Explorer{% endblock %}
+{% block content %}
+<h1>Candidate Explorer</h1>
+<p class="muted small">Cari dan filter kandidat berdasarkan kategori, status siklus hidup, dan sumber.</p>
+
+<div class="card" style="margin:16px 0;">
+  <form method="get" action="/candidates" class="row">
+    <div class="grow">
+      <label class="small muted">Cari URL / host</label>
+      <input type="text" name="q" value="{{ q }}" placeholder="contoh: tokobudi">
+    </div>
+    <div>
+      <label class="small muted">Status</label>
+      <select name="status">
+        <option value="">Semua</option>
+        {% for s in lifecycle %}<option value="{{ s }}" {{ 'selected' if s == status }}>{{ s }}</option>{% endfor %}
+      </select>
+    </div>
+    <div>
+      <label class="small muted">Kategori</label>
+      <select name="category">
+        <option value="">Semua</option>
+        {% for c in categories %}<option value="{{ c }}" {{ 'selected' if c == category }}>{{ c }}</option>{% endfor %}
+      </select>
+    </div>
+    <button class="btn primary">Filter</button>
+    <a class="btn" href="/candidates">Reset</a>
+  </form>
+</div>
+
+<div class="card pad-0">
+  <div class="table-wrap">
+  <table>
+    <thead>
+      <tr><th>URL</th><th>Host</th><th>Kategori</th><th>Status</th><th>Review</th><th>Organizer</th><th>Terlihat</th></tr>
+    </thead>
+    <tbody>
+    {% for c in items %}
+      <tr>
+        <td><a href="/candidates/{{ c.id }}">{{ c.original_url|truncate(56) }}</a></td>
+        <td class="mono small">{{ c.hostname }}</td>
+        <td>{{ category_badge(c.category) }}</td>
+        <td>{{ status_badge(c.lifecycle_status) }}</td>
+        <td class="small">{{ c.review_decision or '-' }}</td>
+        <td>{{ organizer_badge(c.organizer_status) if c.organizer_status else '-' }}</td>
+        <td class="small muted">{{ c.last_seen_at[:19] }}</td>
+      </tr>
+    {% else %}
+      <tr><td colspan="7"><div class="empty">Tidak ada kandidat yang cocok. <a href="/discovery">Tambah kandidat</a>.</div></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</div>
+{% endblock %}

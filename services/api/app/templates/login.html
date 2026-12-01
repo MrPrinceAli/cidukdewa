@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Masuk · CidukDewa</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <div class="login-shell">
+    <div class="card login-card">
+      <div class="login-brand">
+        <div class="brand-mark">CD</div>
+        <h1>CidukDewa</h1>
+        <p class="muted small">OSINT &amp; Cyber Threat Intelligence Platform</p>
+      </div>
+      {% if err %}<div class="flash err">{{ err }}</div>{% endif %}
+      {% if msg %}<div class="flash ok">{{ msg }}</div>{% endif %}
+      <form method="post" action="/login">
+        <div class="field">
+          <label for="email">Email</label>
+          <input type="email" id="email" name="email" value="analyst@cidukdewa.local" required autofocus>
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input type="password" id="password" name="password" required>
+        </div>
+        <button class="btn primary" style="width:100%; justify-content:center;">Masuk</button>
+      </form>
+      <div class="divider"></div>
+      <p class="hint">Mode lokal single-user. Kredensial default dapat diubah lewat <code>.env</code> (DEV_USER_EMAIL / DEV_USER_PASSWORD).</p>
+    </div>
+  </div>
+</body>
+</html>
