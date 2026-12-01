@@ -6,6 +6,28 @@ of illegal activity. Built for the *Hackathon Berantas Web Ilegal di Indo*.
 
 > Find broadly. Inspect safely. Verify skeptically. Report responsibly.
 
+## Live (production)
+
+- **Frontend:** https://cidukdewa.vercel.app (Vercel project `cidukdewa`, scope `viclatess`)
+- **API:** FastAPI on Railway (service `cidukdewa-api`), reached through the Vercel
+  rewrite proxy (`API_PROXY_TARGET`), so browser calls are same-origin.
+- **Database:** SQLite on a persistent Railway volume mounted at `/data`
+  (`SQLITE_PATH=/data/cidukdewa.db`, `EVIDENCE_DIR=/data/evidence`).
+- **AI:** OpenAI-compatible provider configured via Railway env (`AI_BASE_URL`,
+  `AI_MODEL`, `AI_API_KEY`). Model currently `lucif-flash`.
+- The isolated Playwright crawler is not deployed; inspection runs inline in the API
+  (page metadata and bounded text, no screenshots in cloud). Deploy `services/crawler`
+  later and set `CRAWLER_URL` to enable isolated screenshots.
+
+Deploy commands used:
+
+```bash
+# backend
+cd services/api && railway up --service api --ci -y
+# frontend (after setting API_PROXY_TARGET in Vercel)
+cd apps/web && vercel --prod -y -p cidukdewa --scope viclatess
+```
+
 CidukDewa is **not** a hacking, scanning, or takedown tool. It collects public
 information only, keeps a human in the loop, and never auto-submits anything.
 
