@@ -1,8 +1,18 @@
 /** @type {import('next').NextConfig} */
+const rawTarget = process.env.API_PROXY_TARGET || "";
+const apiTarget = rawTarget.replace(/\/$/, "");
+
 const nextConfig = {
   reactStrictMode: true,
+  // When API_PROXY_TARGET is set, forward API and evidence requests through this
+  // Next deployment so the browser sees them as same-origin (first-party cookies,
+  // no CORS concerns). When unset, the client calls NEXT_PUBLIC_API_URL directly.
   async rewrites() {
-    return [];
+    if (!apiTarget) return [];
+    return [
+      { source: "/api/:path*", destination: `${apiTarget}/api/:path*` },
+      { source: "/evidence/:path*", destination: `${apiTarget}/evidence/:path*` },
+    ];
   },
 };
 

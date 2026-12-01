@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { api } from "@/lib/api";
+import { api, API_URL } from "@/lib/api";
 import type { Candidate, DashboardSummary } from "@/lib/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusBadge, CategoryBadge } from "@/components/ui/badge";
@@ -47,7 +47,7 @@ export default function DashboardPage() {
           </p>
         </div>
         <div className="flex gap-2">
-          <a href={`${process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000"}/api/v1/export/candidates.csv`}>
+          <a href={`${API_URL}/api/v1/export/candidates.csv`}>
             <Button variant="default">Export CSV</Button>
           </a>
           <Link href="/discovery">

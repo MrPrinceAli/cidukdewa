@@ -1,6 +1,8 @@
 import type { AiSettings, CandidateBundle, Candidate, DashboardSummary, QueueItem, Source, User } from "./types";
 
-export const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+// Empty string means "same origin", so a Vercel rewrite/proxy can forward
+// `/api` and `/evidence` to the backend (keeping cookies first-party).
+export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "";
 
 export class ApiError extends Error {
   status: number;
