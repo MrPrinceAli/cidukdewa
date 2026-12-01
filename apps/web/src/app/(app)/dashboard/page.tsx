@@ -19,6 +19,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { StatusBadge, CategoryBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
+import { useLang } from "@/lib/i18n";
 
 function Metric({
   icon: Icon,
@@ -64,6 +65,8 @@ function Metric({
 }
 
 export default function DashboardPage() {
+  const { t } = useLang();
+  const L = (id: string, en: string) => t(id, en);
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [recent, setRecent] = useState<Candidate[]>([]);
   const [discovery, setDiscovery] = useState<DiscoveryStatus | null>(null);
@@ -80,7 +83,7 @@ export default function DashboardPage() {
   }, []);
 
   if (error) return <div className="text-sm text-danger">{error}</div>;
-  if (!summary) return <div className="text-sm text-muted-foreground">Memuat dashboard...</div>;
+  if (!summary) return <div className="text-sm text-muted-foreground">{L("Memuat dashboard...", "Loading dashboard...")}</div>;
 
   const total = Math.max(summary.total_candidates, 1);
   const pct = (n: number) => Math.round((n / total) * 100);
@@ -92,30 +95,29 @@ export default function DashboardPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="font-mono text-[10px] uppercase tracking-[0.24em] text-accent">Command center</div>
-          <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight sm:text-4xl">Ringkasan operasi</h1>
+          <div className="font-mono text-[10px] uppercase tracking-[0.24em] text-accent">{L("Command center", "Command center")}</div>
+          <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight sm:text-4xl">{L("Ringkasan operasi", "Operations summary")}</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Poin dihitung hanya dari entri yang dinyatakan VALID oleh panitia.
+            {L("Poin dihitung hanya dari entri yang dinyatakan VALID oleh panitia.", "Points count only for entries the organizer marks VALID.")}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <a href={`${API_URL}/api/v1/export/candidates.csv`}>
-            <Button variant="default"><Download className="mr-1.5 h-4 w-4" /> Export CSV</Button>
+            <Button variant="default"><Download className="mr-1.5 h-4 w-4" /> {L("Export CSV", "Export CSV")}</Button>
           </a>
           <Link href="/discovery">
-            <Button variant="primary"><Plus className="mr-1.5 h-4 w-4" /> Jalankan Discovery</Button>
+            <Button variant="primary"><Plus className="mr-1.5 h-4 w-4" /> {L("Jalankan Discovery", "Run Discovery")}</Button>
           </Link>
         </div>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Metric icon={Radar} value={summary.total_candidates} label="Kandidat" note="Terkumpul dari mesin" tone="ink" />
-        <Metric icon={ScanSearch} value={summary.inspected} label="Diinspeksi" note={`${pct(summary.inspected)}% dari kandidat`} tone="accent" pct={pct(summary.inspected)} />
-        <Metric icon={Scale} value={summary.awaiting_review} label="Menunggu review" note="Butuh keputusan analis" tone="warning" pct={pct(summary.awaiting_review)} />
-        <Metric icon={Send} value={summary.ready_to_submit} label="Siap submit" note="Lolos gate dan validasi" tone="success" pct={pct(summary.ready_to_submit)} />
+        <Metric icon={Radar} value={summary.total_candidates} label={L("Kandidat", "Candidates")} note={L("Terkumpul dari mesin", "Collected by the engine")} tone="ink" />
+        <Metric icon={ScanSearch} value={summary.inspected} label={L("Diinspeksi", "Inspected")} note={`${pct(summary.inspected)}% ${L("dari kandidat", "of candidates")}`} tone="accent" pct={pct(summary.inspected)} />
+        <Metric icon={Scale} value={summary.awaiting_review} label={L("Menunggu review", "Awaiting review")} note={L("Butuh keputusan analis", "Needs an analyst decision")} tone="warning" pct={pct(summary.awaiting_review)} />
+        <Metric icon={Send} value={summary.ready_to_submit} label={L("Siap submit", "Ready to submit")} note={L("Lolos gate dan validasi", "Passed gate and validation")} tone="success" pct={pct(summary.ready_to_submit)} />
       </div>
 
-      {/* discovery strip */}
       <Card>
         <CardContent className="flex flex-wrap items-center justify-between gap-4 pt-4">
           <div className="flex items-center gap-4">
@@ -123,20 +125,20 @@ export default function DashboardPage() {
               <Radar className="h-5 w-5" />
             </div>
             <div>
-              <div className="font-display text-lg font-semibold">Discovery engine</div>
+              <div className="font-display text-lg font-semibold">{L("Discovery engine", "Discovery engine")}</div>
               <div className="text-xs text-muted-foreground">
                 {lastRun
-                  ? `Run terakhir ${lastRun.started_at?.slice(0, 16)} · ${lastRun.items_found} sinyal · ${lastRun.trigger}`
-                  : "Belum pernah dijalankan. Mesin siap menyisir feed dan pencarian."}
+                  ? `${L("Run terakhir", "Last run")} ${lastRun.started_at?.slice(0, 16)} · ${lastRun.items_found} ${L("sinyal", "signals")} · ${lastRun.trigger}`
+                  : L("Belum pernah dijalankan. Mesin siap menyisir feed dan pencarian.", "Not run yet. The engine is ready to sweep feeds and search.")}
               </div>
             </div>
           </div>
           <div className="flex items-center gap-3">
             <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-              {discovery?.adapters?.filter((a) => a.enabled).length ?? 0} adapter aktif
+              {discovery?.adapters?.filter((a) => a.enabled).length ?? 0} {L("adapter aktif", "active adapters")}
             </span>
             <Link href="/discovery">
-              <Button variant="primary">Buka Discovery <ArrowUpRight className="ml-1.5 h-4 w-4" /></Button>
+              <Button variant="primary">{L("Buka Discovery", "Open Discovery")} <ArrowUpRight className="ml-1.5 h-4 w-4" /></Button>
             </Link>
           </div>
         </CardContent>
@@ -147,16 +149,16 @@ export default function DashboardPage() {
           <CardContent className="pt-4">
             <div className="flex items-center justify-between">
               <div>
-                <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">Skor kompetisi</div>
+                <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">{L("Skor kompetisi", "Competition score")}</div>
                 <div className="mt-2 font-display text-6xl font-semibold leading-none text-success">{summary.points}</div>
-                <div className="mt-1 text-[11px] text-muted-foreground">Poin organizer VALID</div>
+                <div className="mt-1 text-[11px] text-muted-foreground">{L("Poin organizer VALID", "Organizer VALID points")}</div>
               </div>
               <TrendingUp className="h-5 w-5 text-success" />
             </div>
             <div className="mt-4 grid grid-cols-3 gap-2 border-t border-border pt-4 text-center">
-              <div><div className="font-display text-lg font-semibold">{summary.submitted}</div><div className="font-mono text-[9px] uppercase tracking-wider text-muted-foreground">Terkirim</div></div>
-              <div><div className="font-display text-lg font-semibold text-success">{summary.organizer_valid}</div><div className="font-mono text-[9px] uppercase tracking-wider text-muted-foreground">Valid</div></div>
-              <div><div className="font-display text-lg font-semibold text-danger">{summary.organizer_rejected}</div><div className="font-mono text-[9px] uppercase tracking-wider text-muted-foreground">Ditolak</div></div>
+              <div><div className="font-display text-lg font-semibold">{summary.submitted}</div><div className="font-mono text-[9px] uppercase tracking-wider text-muted-foreground">{L("Terkirim", "Submitted")}</div></div>
+              <div><div className="font-display text-lg font-semibold text-success">{summary.organizer_valid}</div><div className="font-mono text-[9px] uppercase tracking-wider text-muted-foreground">{L("Valid", "Valid")}</div></div>
+              <div><div className="font-display text-lg font-semibold text-danger">{summary.organizer_rejected}</div><div className="font-mono text-[9px] uppercase tracking-wider text-muted-foreground">{L("Ditolak", "Rejected")}</div></div>
             </div>
           </CardContent>
         </Card>
@@ -164,11 +166,11 @@ export default function DashboardPage() {
         <Card>
           <CardContent className="pt-4">
             <div className="mb-3 flex items-center justify-between">
-              <h2 className="font-display text-sm font-semibold">Per kategori</h2>
+              <h2 className="font-display text-sm font-semibold">{L("Per kategori", "By category")}</h2>
               <Gauge className="h-4 w-4 text-muted-foreground" />
             </div>
             {summary.by_category.length === 0 ? (
-              <p className="text-xs text-muted-foreground">Belum ada data.</p>
+              <p className="text-xs text-muted-foreground">{L("Belum ada data.", "No data yet.")}</p>
             ) : (
               <div className="space-y-2.5">
                 {summary.by_category.slice(0, 5).map((row) => (
@@ -190,11 +192,11 @@ export default function DashboardPage() {
         <Card>
           <CardContent className="pt-4">
             <div className="mb-3 flex items-center justify-between">
-              <h2 className="font-display text-sm font-semibold">Per sumber</h2>
+              <h2 className="font-display text-sm font-semibold">{L("Per sumber", "By source")}</h2>
               <Radar className="h-4 w-4 text-muted-foreground" />
             </div>
             {summary.by_source.length === 0 ? (
-              <p className="text-xs text-muted-foreground">Belum ada data.</p>
+              <p className="text-xs text-muted-foreground">{L("Belum ada data.", "No data yet.")}</p>
             ) : (
               <div className="space-y-2.5">
                 {summary.by_source.slice(0, 5).map((row) => (
@@ -217,20 +219,21 @@ export default function DashboardPage() {
       <Card>
         <CardContent className="p-0">
           <div className="flex items-center justify-between px-4 py-3">
-            <h2 className="font-display text-sm font-semibold">Aktivitas terbaru</h2>
+            <h2 className="font-display text-sm font-semibold">{L("Aktivitas terbaru", "Recent activity")}</h2>
             <Link href="/candidates" className="inline-flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-accent hover:underline">
-              Lihat semua <ArrowUpRight className="h-3.5 w-3.5" />
+              {L("Lihat semua", "View all")} <ArrowUpRight className="h-3.5 w-3.5" />
             </Link>
           </div>
           <div className="border-t border-border">
             {recent.length === 0 ? (
               <p className="p-4 text-xs text-muted-foreground">
-                Belum ada kandidat. Jalankan <Link href="/discovery" className="text-accent">Discovery Engine</Link>.
+                {L("Belum ada kandidat. Jalankan ", "No candidates yet. Run ")}
+                <Link href="/discovery" className="text-accent">Discovery Engine</Link>.
               </p>
             ) : (
               <Table>
                 <THead>
-                  <TR><TH>URL</TH><TH>Host</TH><TH>Kategori</TH><TH>Status</TH><TH>Dibuat</TH></TR>
+                  <TR><TH>URL</TH><TH>Host</TH><TH>{L("Kategori", "Category")}</TH><TH>{L("Status", "Status")}</TH><TH>{L("Dibuat", "Created")}</TH></TR>
                 </THead>
                 <TBody>
                   {recent.map((c) => (

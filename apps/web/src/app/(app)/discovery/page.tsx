@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { AlertTriangle, Check, Play, RefreshCw, Save, ShieldCheck } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import type { DiscoveryScanResult, DiscoveryStatus, Source } from "@/lib/types";
@@ -12,15 +11,18 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select } from "@/components/ui/select";
 import { Field } from "@/components/ui/label";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
+import { useLang } from "@/lib/i18n";
 
 const ADAPTERS = [
-  { key: "urlhaus", name: "URLhaus", note: "Feed malware publik" },
-  { key: "openphish", name: "OpenPhish", note: "Feed phishing publik" },
-  { key: "search", name: "Pencarian terarah", note: "Butuh API key" },
-  { key: "seed", name: "Seed crawler", note: "Ikuti tautan publik" },
+  { key: "urlhaus", id: "URLhaus", en: "URLhaus", idNote: "Feed malware publik", enNote: "Public malware feed" },
+  { key: "openphish", id: "OpenPhish", en: "OpenPhish", idNote: "Feed phishing publik", enNote: "Public phishing feed" },
+  { key: "search", id: "Pencarian terarah", en: "Targeted search", idNote: "Butuh API key", enNote: "API key required" },
+  { key: "seed", id: "Seed crawler", en: "Seed crawler", idNote: "Ikuti tautan publik", enNote: "Follow public links" },
 ];
 
 export default function DiscoveryPage() {
+  const { t } = useLang();
+  const L = (id: string, en: string) => t(id, en);
   const [status, setStatus] = useState<DiscoveryStatus | null>(null);
   const [sources, setSources] = useState<Source[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -94,10 +96,13 @@ export default function DiscoveryPage() {
       if (apiKey.trim()) payload.api_key = apiKey;
       const res = await api.scanDiscovery(payload);
       setResult(res);
-      setMsg(`Scan selesai. ${res.found} sinyal, ${res.created} kandidat baru, ${res.duplicates} duplikat.`);
+      setMsg(L(
+        `Scan selesai. ${res.found} sinyal, ${res.created} kandidat baru, ${res.duplicates} duplikat.`,
+        `Scan complete. ${res.found} signals, ${res.created} new candidates, ${res.duplicates} duplicates.`,
+      ));
       load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Scan gagal");
+      setError(err instanceof ApiError ? err.message : L("Scan gagal", "Scan failed"));
     } finally {
       setBusy(false);
     }
@@ -122,10 +127,10 @@ export default function DiscoveryPage() {
       if (apiKey.trim()) payload.api_key = apiKey;
       await api.saveDiscovery(payload);
       setApiKey("");
-      setMsg("Konfigurasi discovery tersimpan.");
+      setMsg(L("Konfigurasi discovery tersimpan.", "Discovery settings saved."));
       load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Gagal menyimpan konfigurasi");
+      setError(err instanceof ApiError ? err.message : L("Gagal menyimpan konfigurasi", "Could not save settings"));
     } finally {
       setBusy(false);
     }
@@ -139,10 +144,10 @@ export default function DiscoveryPage() {
     try {
       await api.addCandidate(manualUrl, manualSource || undefined);
       setManualUrl("");
-      setMsg("Kandidat manual ditambahkan.");
+      setMsg(L("Kandidat manual ditambahkan.", "Manual candidate added."));
       load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Gagal menambah kandidat");
+      setError(err instanceof ApiError ? err.message : L("Gagal menambah kandidat", "Could not add candidate"));
     } finally {
       setBusy(false);
     }
@@ -155,11 +160,14 @@ export default function DiscoveryPage() {
     setError(null);
     try {
       const res = await api.importUrls({ csv_text: csv, source_id: csvSource || undefined });
-      setMsg(`Import selesai. ${res.accepted} diterima, ${res.rejected.length} ditolak, ${res.duplicates} duplikat.`);
+      setMsg(L(
+        `Import selesai. ${res.accepted} diterima, ${res.rejected.length} ditolak, ${res.duplicates} duplikat.`,
+        `Import complete. ${res.accepted} accepted, ${res.rejected.length} rejected, ${res.duplicates} duplicates.`,
+      ));
       setCsv("");
       load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Gagal import CSV");
+      setError(err instanceof ApiError ? err.message : L("Gagal import CSV", "CSV import failed"));
     } finally {
       setBusy(false);
     }
@@ -170,18 +178,22 @@ export default function DiscoveryPage() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="font-mono text-[10px] uppercase tracking-[0.24em] text-accent">Discovery engine</div>
-          <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight sm:text-4xl">Mesin yang mencari</h1>
+          <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight sm:text-4xl">
+            {L("Mesin yang mencari", "The machine searches")}
+          </h1>
           <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-            Nyalakan adapter, tentukan kata kunci dan TLD, lalu jalankan scan. Kandidat masuk dengan
-            asal-usulnya, inspeksi berjalan sendiri, dan Anda hanya membaca bukti.
+            {L(
+              "Nyalakan adapter, tentukan kata kunci dan TLD, lalu jalankan scan. Kandidat masuk dengan asal-usulnya, inspeksi berjalan sendiri, dan Anda hanya membaca bukti.",
+              "Enable adapters, set keywords and TLDs, then run a scan. Candidates arrive with their source, inspection runs on its own, and you focus on the evidence.",
+            )}
           </p>
         </div>
         <div className="flex gap-2">
           <Button variant="default" onClick={load} disabled={busy}>
-            <RefreshCw className="mr-1.5 h-4 w-4" /> Muat ulang
+            <RefreshCw className="mr-1.5 h-4 w-4" /> {L("Muat ulang", "Refresh")}
           </Button>
           <Button variant="primary" onClick={runScan} disabled={busy}>
-            <Play className="mr-1.5 h-4 w-4" /> Jalankan Sekarang
+            <Play className="mr-1.5 h-4 w-4" /> {L("Jalankan sekarang", "Run now")}
           </Button>
         </div>
       </div>
@@ -190,14 +202,13 @@ export default function DiscoveryPage() {
       {error && <div className="border border-danger/40 bg-danger/5 px-3 py-2 text-xs text-danger">{error}</div>}
 
       <div className="grid gap-4 lg:grid-cols-12">
-        {/* run panel */}
         <div className="space-y-4 lg:col-span-7">
           <Card>
             <CardContent className="pt-4">
               <div className="mb-3 flex items-center justify-between">
-                <h2 className="font-display text-lg font-semibold">Jalankan scan</h2>
+                <h2 className="font-display text-lg font-semibold">{L("Jalankan scan", "Run a scan")}</h2>
                 <span className="font-mono text-[9px] uppercase tracking-wider text-muted-foreground">
-                  {adapters.length} adapter aktif
+                  {adapters.length} {L("adapter aktif", "active adapters")}
                 </span>
               </div>
 
@@ -214,9 +225,9 @@ export default function DiscoveryPage() {
                       }`}
                     >
                       <span>
-                        <span className="block font-medium">{a.name}</span>
+                        <span className="block font-medium">{L(a.id, a.en)}</span>
                         <span className={`font-mono text-[9px] uppercase tracking-wider ${checked ? "text-background/60" : "text-muted-foreground"}`}>
-                          {a.note}
+                          {L(a.idNote, a.enNote)}
                         </span>
                       </span>
                       {checked && <Check className="h-4 w-4" />}
@@ -226,62 +237,62 @@ export default function DiscoveryPage() {
               </div>
 
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                <Field label="Kata kunci (pisah koma)" htmlFor="kw">
+                <Field label={L("Kata kunci (pisah koma)", "Keywords (comma-separated)")} htmlFor="kw">
                   <Input id="kw" value={keywords} onChange={(e) => setKeywords(e.target.value)} placeholder="slot, togel, judi, gacor" />
                 </Field>
-                <Field label="TLD (pisah koma)" htmlFor="tld">
+                <Field label={L("TLD (pisah koma)", "TLDs (comma-separated)")} htmlFor="tld">
                   <Input id="tld" value={tlds} onChange={(e) => setTlds(e.target.value)} placeholder=".id, .co.id, .xyz" />
                 </Field>
               </div>
 
-              <Field label="Query pencarian (pisah koma)" htmlFor="queries">
-                <Textarea id="queries" value={queries} onChange={(e) => setQueries(e.target.value)} placeholder="situs slot gacor, link alternatif togel" />
+              <Field label={L("Query pencarian (pisah koma)", "Search queries (comma-separated)")} htmlFor="queries">
+                <Textarea id="queries" value={queries} onChange={(e) => setQueries(e.target.value)} placeholder={L("situs slot gacor, link alternatif togel", "online betting sites, alternative links")} />
               </Field>
 
-              <Field label="Seed URL (satu per baris)" htmlFor="seeds">
-                <Textarea id="seeds" value={seeds} onChange={(e) => setSeeds(e.target.value)} placeholder="https://contoh.id/daftar-tautan" />
+              <Field label={L("Seed URL (satu per baris)", "Seed URLs (one per line)")} htmlFor="seeds">
+                <Textarea id="seeds" value={seeds} onChange={(e) => setSeeds(e.target.value)} placeholder="https://example.id/links" />
               </Field>
 
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Maksimum kandidat" htmlFor="max">
+                <Field label={L("Maksimum kandidat", "Maximum candidates")} htmlFor="max">
                   <Input id="max" type="number" min={1} max={200} value={maxItems} onChange={(e) => setMaxItems(Number(e.target.value))} />
                 </Field>
                 <label className="flex items-end gap-2 pb-2 text-xs text-muted-foreground">
                   <input type="checkbox" checked={autoInspect} onChange={(e) => setAutoInspect(e.target.checked)} />
-                  Inspeksi otomatis kandidat baru
+                  {L("Inspeksi otomatis kandidat baru", "Auto-inspect new candidates")}
                 </label>
               </div>
 
               <div className="mt-3 flex flex-wrap gap-2">
                 <Button variant="primary" onClick={runScan} disabled={busy}>
-                  <Play className="mr-1.5 h-4 w-4" /> {busy ? "Menjalankan..." : "Jalankan Discovery"}
+                  <Play className="mr-1.5 h-4 w-4" /> {busy ? L("Menjalankan...", "Running...") : L("Jalankan discovery", "Run discovery")}
                 </Button>
                 <Button variant="default" onClick={saveConfig} disabled={busy}>
-                  <Save className="mr-1.5 h-4 w-4" /> Simpan konfigurasi
+                  <Save className="mr-1.5 h-4 w-4" /> {L("Simpan konfigurasi", "Save settings")}
                 </Button>
               </div>
             </CardContent>
           </Card>
 
           {result && (
-            <div className="border border-foreground bg-[#0d0d0d] p-5 text-background">
-              <div className="flex items-center justify-between border-b border-background/15 pb-3 font-mono text-[9px] uppercase tracking-[0.2em] text-background/50">
-                <span>hasil scan / {result.run_id.slice(0, 8)}</span>
-                <span className="text-accent">selesai</span>
+            <div className="border border-foreground bg-card p-5 text-foreground">
+              <div className="flex items-center justify-between border-b border-foreground/15 pb-3 font-mono text-[9px] uppercase tracking-[0.2em] text-foreground/50">
+                <span>{L("hasil scan", "scan results")} / {result.run_id.slice(0, 8)}</span>
+                <span className="text-accent">{L("selesai", "complete")}</span>
               </div>
               <div className="mt-4 grid grid-cols-3 gap-3">
                 {[
-                  { k: "Sinyal", v: result.found },
-                  { k: "Kandidat baru", v: result.created },
-                  { k: "Duplikat", v: result.duplicates },
+                  { k: L("Sinyal", "Signals"), v: result.found },
+                  { k: L("Kandidat baru", "New candidates"), v: result.created },
+                  { k: L("Duplikat", "Duplicates"), v: result.duplicates },
                 ].map((m) => (
-                  <div key={m.k} className="border border-background/15 px-3 py-2">
+                  <div key={m.k} className="border border-foreground/15 px-3 py-2">
                     <div className="font-display text-2xl font-semibold">{m.v}</div>
-                    <div className="font-mono text-[9px] uppercase tracking-wider text-background/50">{m.k}</div>
+                    <div className="font-mono text-[9px] uppercase tracking-wider text-foreground/50">{m.k}</div>
                   </div>
                 ))}
               </div>
-              <div className="mt-4 space-y-1 font-mono text-[11px] text-background/70">
+              <div className="mt-4 space-y-1 font-mono text-[11px] text-foreground/70">
                 {Object.entries(result.stats)
                   .filter(([k]) => k !== "_summary")
                   .map(([k, v]) => {
@@ -289,7 +300,7 @@ export default function DiscoveryPage() {
                     return (
                       <p key={k}>
                         <span className="text-accent">$</span> {k}{" "}
-                        {s.error ? <span className="text-red-400">error: {s.error}</span> : <span className="text-background/50">found {s.found ?? 0}</span>}
+                        {s.error ? <span className="text-danger">error: {s.error}</span> : <span className="text-foreground/50">found {s.found ?? 0}</span>}
                       </p>
                     );
                   })}
@@ -298,12 +309,11 @@ export default function DiscoveryPage() {
           )}
         </div>
 
-        {/* right column */}
         <div className="space-y-4 lg:col-span-5">
           <Card>
             <CardContent className="pt-4">
               <div className="mb-3 flex items-center justify-between">
-                <h2 className="font-display text-lg font-semibold">Adapter</h2>
+                <h2 className="font-display text-lg font-semibold">{L("Adapter", "Adapters")}</h2>
                 <ShieldCheck className="h-4 w-4 text-muted-foreground" />
               </div>
               <div className="space-y-2">
@@ -312,7 +322,7 @@ export default function DiscoveryPage() {
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-sm font-medium">{a.name}</span>
                       <span className={`font-mono text-[9px] uppercase tracking-wider ${a.enabled ? "text-success" : "text-muted-foreground"}`}>
-                        {a.enabled ? "aktif" : "nonaktif"}
+                        {a.enabled ? L("aktif", "active") : L("nonaktif", "inactive")}
                       </span>
                     </div>
                     <p className="text-[11px] text-muted-foreground">{a.note}</p>
@@ -324,9 +334,9 @@ export default function DiscoveryPage() {
 
           <Card>
             <CardContent className="pt-4">
-              <h2 className="mb-3 font-display text-lg font-semibold">Konfigurasi pencarian</h2>
+              <h2 className="mb-3 font-display text-lg font-semibold">{L("Konfigurasi pencarian", "Search settings")}</h2>
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Provider" htmlFor="provider">
+                <Field label={L("Provider", "Provider")} htmlFor="provider">
                   <Select id="provider" value={provider} onChange={(e) => setProvider(e.target.value)}>
                     <option value="serpapi">SerpAPI</option>
                     <option value="bing">Bing Web Search</option>
@@ -334,17 +344,17 @@ export default function DiscoveryPage() {
                   </Select>
                 </Field>
                 <Field label="Google CSE ID" htmlFor="engine">
-                  <Input id="engine" value={engineId} onChange={(e) => setEngineId(e.target.value)} placeholder="opsional" />
+                  <Input id="engine" value={engineId} onChange={(e) => setEngineId(e.target.value)} placeholder="optional" />
                 </Field>
               </div>
-              <Field label={status?.settings.has_api_key ? "API key (kosongkan untuk tetap)" : "API key pencarian"} htmlFor="key">
-                <Input id="key" type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={status?.settings.has_api_key ? "••••••••" : "masukkan API key"} />
+              <Field label={status?.settings.has_api_key ? L("API key (kosongkan untuk tetap)", "API key (leave empty to keep current)") : L("API key pencarian", "Search API key")} htmlFor="key">
+                <Input id="key" type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={status?.settings.has_api_key ? "••••••••" : L("masukkan API key", "enter API key")} />
               </Field>
-              <Field label="Interval otomatis (menit, 0 = manual)" htmlFor="interval">
+              <Field label={L("Interval otomatis (menit, 0 = manual)", "Auto interval (minutes, 0 = manual)")} htmlFor="interval">
                 <Input id="interval" type="number" min={0} value={interval} onChange={(e) => setIntervalMin(Number(e.target.value))} />
               </Field>
               <Button variant="default" onClick={saveConfig} disabled={busy}>
-                <Save className="mr-1.5 h-4 w-4" /> Simpan
+                <Save className="mr-1.5 h-4 w-4" /> {L("Simpan", "Save")}
               </Button>
             </CardContent>
           </Card>
@@ -352,14 +362,14 @@ export default function DiscoveryPage() {
           <Card>
             <CardContent className="p-0">
               <div className="border-b border-border px-4 py-3">
-                <h2 className="font-display text-lg font-semibold">Run terakhir</h2>
+                <h2 className="font-display text-lg font-semibold">{L("Run terakhir", "Recent runs")}</h2>
               </div>
               {(status?.runs ?? []).length === 0 ? (
-                <p className="p-4 text-xs text-muted-foreground">Belum ada scan.</p>
+                <p className="p-4 text-xs text-muted-foreground">{L("Belum ada scan.", "No scans yet.")}</p>
               ) : (
                 <Table>
                   <THead>
-                    <TR><TH>Waktu</TH><TH>Pemicu</TH><TH>Item</TH><TH>Status</TH></TR>
+                    <TR><TH>{L("Waktu", "Time")}</TH><TH>{L("Pemicu", "Trigger")}</TH><TH>{L("Item", "Items")}</TH><TH>{L("Status", "Status")}</TH></TR>
                   </THead>
                   <TBody>
                     {(status?.runs ?? []).slice(0, 6).map((r) => (
@@ -378,37 +388,36 @@ export default function DiscoveryPage() {
         </div>
       </div>
 
-      {/* manual fallback */}
       <Card>
         <CardContent className="pt-4">
           <div className="mb-3 flex items-center gap-2">
             <AlertTriangle className="h-4 w-4 text-warning" />
-            <h2 className="font-display text-lg font-semibold">Cadangan: input manual dan CSV</h2>
+            <h2 className="font-display text-lg font-semibold">{L("Cadangan: input manual dan CSV", "Fallback: manual input and CSV")}</h2>
           </div>
           <div className="grid gap-6 lg:grid-cols-2">
             <form onSubmit={addManual}>
-              <Field label="URL" htmlFor="manual-url">
-                <Input id="manual-url" value={manualUrl} onChange={(e) => setManualUrl(e.target.value)} placeholder="https://contoh.id/" required />
+              <Field label={L("URL", "URL")} htmlFor="manual-url">
+                <Input id="manual-url" value={manualUrl} onChange={(e) => setManualUrl(e.target.value)} placeholder="https://example.id/" required />
               </Field>
-              <Field label="Sumber" htmlFor="manual-source">
+              <Field label={L("Sumber", "Source")} htmlFor="manual-source">
                 <Select id="manual-source" value={manualSource} onChange={(e) => setManualSource(e.target.value)}>
-                  <option value="">Manual / tidak ditentukan</option>
+                  <option value="">{L("Manual / tidak ditentukan", "Manual / unspecified")}</option>
                   {sources.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </Select>
               </Field>
-              <Button variant="default" disabled={busy}>Tambah Kandidat</Button>
+              <Button variant="default" disabled={busy}>{L("Tambah Kandidat", "Add Candidate")}</Button>
             </form>
             <form onSubmit={importCsv}>
-              <Field label="Isi CSV" htmlFor="csv">
+              <Field label="CSV" htmlFor="csv">
                 <Textarea id="csv" value={csv} onChange={(e) => setCsv(e.target.value)} placeholder={"url\nhttps://a.id\nhttps://b.id"} />
               </Field>
-              <Field label="Sumber" htmlFor="csv-source">
+              <Field label={L("Sumber", "Source")} htmlFor="csv-source">
                 <Select id="csv-source" value={csvSource} onChange={(e) => setCsvSource(e.target.value)}>
-                  <option value="">Manual / tidak ditentukan</option>
+                  <option value="">{L("Manual / tidak ditentukan", "Manual / unspecified")}</option>
                   {sources.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </Select>
               </Field>
-              <Button variant="default" disabled={busy || !csv.trim()}>Import CSV</Button>
+              <Button variant="default" disabled={busy || !csv.trim()}>{L("Import CSV", "Import CSV")}</Button>
             </form>
           </div>
         </CardContent>

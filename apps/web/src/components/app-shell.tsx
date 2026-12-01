@@ -14,14 +14,16 @@ import {
 import { api } from "@/lib/api";
 import type { User } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { pick, useLang } from "@/lib/i18n";
+import { LanguageToggle } from "@/components/language-toggle";
 
 const NAV = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/discovery", label: "Discovery Engine", icon: Radar },
-  { href: "/candidates", label: "Candidate Explorer", icon: ListChecks },
-  { href: "/review", label: "Review Workspace", icon: Scale },
-  { href: "/submissions", label: "Submission Queue", icon: Send },
-  { href: "/settings", label: "Settings", icon: Settings2 },
+  { href: "/dashboard", id: "Dashboard", en: "Dashboard", icon: LayoutDashboard },
+  { href: "/discovery", id: "Discovery Engine", en: "Discovery Engine", icon: Radar },
+  { href: "/candidates", id: "Candidate Explorer", en: "Candidate Explorer", icon: ListChecks },
+  { href: "/review", id: "Review Workspace", en: "Review Workspace", icon: Scale },
+  { href: "/submissions", id: "Submission Queue", en: "Submission Queue", icon: Send },
+  { href: "/settings", id: "Pengaturan", en: "Settings", icon: Settings2 },
 ];
 
 function Mark() {
@@ -38,6 +40,7 @@ function Mark() {
 export function AppShell({ user, children }: { user: User; children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { lang, t } = useLang();
   const current = NAV.find((n) => pathname.startsWith(n.href));
 
   async function logout() {
@@ -75,18 +78,19 @@ export function AppShell({ user, children }: { user: User; children: React.React
                 )}
               >
                 <Icon className="h-4 w-4" />
-                {item.label}
+                {pick(lang, item.id, item.en)}
               </Link>
             );
           })}
         </nav>
 
         <div className="mt-auto space-y-3">
+          <LanguageToggle className="w-full justify-center" />
           <div className="flex items-center gap-2 border border-border px-3 py-2 font-mono text-[9px] uppercase tracking-wider text-muted-foreground">
-            <span className="h-1.5 w-1.5 bg-success" /> workspace online
+            <span className="h-1.5 w-1.5 bg-success" /> {pick(lang, "workspace online", "workspace online")}
           </div>
           <div className="border border-border p-3 font-mono text-[10px] leading-relaxed text-muted-foreground">
-            AI alat bantu. Keputusan tetap di tangan analis.
+            {t("AI alat bantu. Keputusan tetap di tangan analis.", "AI is an aid. Decisions stay with the analyst.")}
           </div>
         </div>
       </aside>
@@ -97,7 +101,7 @@ export function AppShell({ user, children }: { user: User; children: React.React
             <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">
               <span>Workspace</span>
               <span className="text-border">/</span>
-              <span className="text-foreground">{current?.label ?? "Overview"}</span>
+              <span className="text-foreground">{current ? pick(lang, current.id, current.en) : "Overview"}</span>
             </div>
             <div className="flex items-center gap-3 text-xs text-muted-foreground">
               <div className="hidden items-center gap-2 sm:flex">
@@ -131,7 +135,7 @@ export function AppShell({ user, children }: { user: User; children: React.React
                   )}
                 >
                   <Icon className="h-3.5 w-3.5" />
-                  {item.label}
+                  {pick(lang, item.id, item.en)}
                 </Link>
               );
             })}

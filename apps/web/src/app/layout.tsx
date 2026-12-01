@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Fraunces, Inter, JetBrains_Mono } from "next/font/google";
+import { LanguageProvider } from "@/lib/i18n";
 import "./globals.css";
 
 const sans = Inter({
@@ -23,15 +24,17 @@ const mono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "CidukDewa · Mesin pencari web ilegal Indonesia",
+  title: "CidukDewa · Discovery engine for illegal websites in Indonesia",
   description:
-    "CidukDewa menyisir feed publik, hasil pencarian terarah, dan tautan seed untuk menemukan situs yang diduga ilegal. Inspeksi berjalan aman, bukti tersegel, keputusan tetap di tangan analis.",
+    "CidukDewa sweeps public feeds, targeted search results, and seed links to find suspected illegal websites. Inspection stays safe, evidence stays sealed, decisions stay with the analyst.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="id" className={`${sans.variable} ${display.variable} ${mono.variable}`}>
-      <body>{children}</body>
+    <html lang="en" className={`${sans.variable} ${display.variable} ${mono.variable}`}>
+      <body>
+        <LanguageProvider>{children}</LanguageProvider>
+      </body>
     </html>
   );
 }

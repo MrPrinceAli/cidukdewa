@@ -4,9 +4,13 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Check, Radar } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
+import { pick, useLang } from "@/lib/i18n";
+import { LanguageToggle } from "@/components/language-toggle";
 
 export default function LoginPage() {
   const router = useRouter();
+  const { lang, t } = useLang();
+  const L = (id: string, en: string) => t(id, en);
   const [email, setEmail] = useState("analyst@cidukdewa.local");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -20,7 +24,7 @@ export default function LoginPage() {
       await api.login(email, password);
       router.push("/dashboard");
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Gagal masuk");
+      setError(err instanceof ApiError ? err.message : L("Gagal masuk", "Sign-in failed"));
     } finally {
       setLoading(false);
     }
@@ -28,7 +32,6 @@ export default function LoginPage() {
 
   return (
     <div className="grid min-h-screen lg:grid-cols-[1fr_1fr]">
-      {/* black panel */}
       <aside className="relative hidden flex-col justify-between bg-foreground p-10 text-background lg:flex">
         <div className="pointer-events-none absolute inset-0 grid-paper opacity-[0.06]" />
         <div className="relative flex items-center gap-3">
@@ -40,41 +43,54 @@ export default function LoginPage() {
         </div>
 
         <div className="relative">
-          <div className="font-mono text-[10px] uppercase tracking-[0.24em] text-accent">Akses analis</div>
+          <div className="font-mono text-[10px] uppercase tracking-[0.24em] text-accent">{L("Akses analis", "Analyst access")}</div>
           <h1 className="mt-5 font-display text-5xl font-semibold leading-[0.95] tracking-tight">
-            Masuk ke
+            {L("Masuk ke", "Sign in to")}
             <br />
-            meja kerja.
+            {L("meja kerja.", "the desk.")}
           </h1>
           <p className="mt-5 max-w-md text-sm leading-relaxed text-background/65">
-            Sinyal sudah terkumpul. Sekarang baca bukti, tulis alasan, lalu putuskan. Tidak ada
-            keputusan otomatis di sini.
+            {L(
+              "Sinyal sudah terkumpul. Sekarang baca bukti, tulis alasan, lalu putuskan. Tidak ada keputusan otomatis di sini.",
+              "The signals are already collected. Now read the evidence, write a reason, then decide. Nothing is decided automatically here.",
+            )}
           </p>
           <ul className="mt-8 space-y-3 text-sm text-background/70">
-            {["Inspeksi publik yang aman", "Bukti tersegel SHA-256", "Keputusan akhir di tangan analis"].map((t) => (
-              <li key={t} className="flex items-center gap-3">
-                <Check className="h-4 w-4 text-accent" /> {t}
+            {[
+              { id: "Inspeksi publik yang aman", en: "Safe public inspection" },
+              { id: "Bukti tersegel SHA-256", en: "SHA-256 sealed evidence" },
+              { id: "Keputusan akhir di tangan analis", en: "Final call stays with the analyst" },
+            ].map((item) => (
+              <li key={item.en} className="flex items-center gap-3">
+                <Check className="h-4 w-4 text-accent" /> {pick(lang, item.id, item.en)}
               </li>
             ))}
           </ul>
         </div>
 
         <div className="relative font-mono text-[10px] uppercase tracking-[0.2em] text-background/40">
-          Berkas no. CD-0001 · Human in the loop
+          {L("Berkas no. CD-0001 · Human in the loop", "File no. CD-0001 · Human in the loop")}
         </div>
       </aside>
 
-      {/* form */}
       <div className="grid place-items-center p-5 sm:p-8">
         <div className="w-full max-w-sm">
-          <div className="mb-8 flex items-center gap-3 lg:hidden">
-            <span className="grid h-8 w-8 place-items-center bg-foreground text-background"><Radar className="h-4 w-4" /></span>
-            <span className="font-display text-lg font-bold">CidukDewa</span>
+          <div className="mb-8 flex items-center justify-between lg:hidden">
+            <div className="flex items-center gap-3">
+              <span className="grid h-8 w-8 place-items-center bg-foreground text-background"><Radar className="h-4 w-4" /></span>
+              <span className="font-display text-lg font-bold">CidukDewa</span>
+            </div>
+            <LanguageToggle />
+          </div>
+          <div className="mb-5 hidden justify-end lg:flex">
+            <LanguageToggle />
           </div>
 
           <div className="font-mono text-[10px] uppercase tracking-[0.24em] text-accent">Secure sign-in</div>
-          <h2 className="mt-3 font-display text-3xl font-semibold">Masuk</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Gunakan kredensial workspace Anda.</p>
+          <h2 className="mt-3 font-display text-3xl font-semibold">{L("Masuk", "Sign in")}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {L("Gunakan kredensial workspace Anda.", "Use your workspace credentials.")}
+          </p>
 
           {error && (
             <div className="mt-4 border border-danger/40 bg-danger/5 px-3 py-2 text-xs text-danger">{error}</div>
@@ -113,13 +129,13 @@ export default function LoginPage() {
               disabled={loading}
               className="group inline-flex h-10 w-full items-center justify-center gap-2 border border-foreground bg-foreground font-mono text-[11px] uppercase tracking-[0.18em] text-background transition-colors hover:border-accent hover:bg-accent disabled:opacity-50"
             >
-              {loading ? "Memproses..." : "Masuk"}
+              {loading ? L("Memproses...", "Processing...") : L("Masuk", "Sign in")}
               {!loading && <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />}
             </button>
           </form>
 
           <p className="mt-5 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">
-            Sesi ditandatangani. Kredensial tidak dikirim ke pihak ketiga.
+            {L("Sesi ditandatangani. Kredensial tidak dikirim ke pihak ketiga.", "Session is signed. Credentials are not sent to third parties.")}
           </p>
         </div>
       </div>

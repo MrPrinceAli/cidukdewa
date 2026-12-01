@@ -4,16 +4,16 @@
 
 @layer base {
   :root {
-    --background: 45 24% 96%;
-    --foreground: 0 0% 6%;
-    --card: 0 0% 100%;
-    --border: 35 10% 82%;
-    --muted: 30 6% 42%;
-    --accent: 6 78% 47%;
-    --primary: 0 0% 6%;
-    --success: 152 55% 28%;
-    --warning: 32 90% 38%;
-    --danger: 0 70% 42%;
+    --background: 0 0% 4.5%;
+    --foreground: 40 22% 96%;
+    --card: 0 0% 9%;
+    --border: 0 0% 20%;
+    --muted: 30 8% 62%;
+    --accent: 6 82% 55%;
+    --primary: 40 22% 96%;
+    --success: 152 58% 50%;
+    --warning: 38 95% 58%;
+    --danger: 0 82% 64%;
   }
 
   * {
@@ -27,7 +27,7 @@
   body {
     @apply bg-background text-foreground font-sans antialiased;
     background-image:
-      repeating-linear-gradient(to bottom, hsl(35 10% 82% / 0.35) 0 1px, transparent 1px 96px);
+      repeating-linear-gradient(to bottom, hsl(0 0% 100% / 0.04) 0 1px, transparent 1px 96px);
     background-attachment: fixed;
   }
 
@@ -47,8 +47,8 @@
   }
 
   ::-webkit-scrollbar { width: 10px; height: 10px; }
-  ::-webkit-scrollbar-track { background: hsl(45 20% 92%); }
-  ::-webkit-scrollbar-thumb { background: hsl(35 10% 72%); border: 2px solid hsl(45 20% 92%); }
+  ::-webkit-scrollbar-track { background: hsl(0 0% 6%); }
+  ::-webkit-scrollbar-thumb { background: hsl(0 0% 24%); border: 2px solid hsl(0 0% 6%); }
   ::-webkit-scrollbar-thumb:hover { background: hsl(var(--accent)); }
 }
 
