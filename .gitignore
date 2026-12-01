@@ -37,3 +37,8 @@ screenshots/
 .DS_Store
 Thumbs.db
 *.log
+
+# Vercel / Supabase CLI
+.vercel/
+supabase/.temp/
+supabase/.branches/
