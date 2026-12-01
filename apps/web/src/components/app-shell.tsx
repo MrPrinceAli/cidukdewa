@@ -85,7 +85,6 @@ export function AppShell({ user, children }: { user: User; children: React.React
         </nav>
 
         <div className="mt-auto space-y-3">
-          <LanguageToggle className="w-full justify-center" />
           <div className="flex items-center gap-2 border border-border px-3 py-2 font-mono text-[9px] uppercase tracking-wider text-muted-foreground">
             <span className="h-1.5 w-1.5 bg-success" /> {pick(lang, "workspace online", "workspace online")}
           </div>
@@ -104,6 +103,7 @@ export function AppShell({ user, children }: { user: User; children: React.React
               <span className="text-foreground">{current ? pick(lang, current.id, current.en) : "Overview"}</span>
             </div>
             <div className="flex items-center gap-3 text-xs text-muted-foreground">
+              <LanguageToggle />
               <div className="hidden items-center gap-2 sm:flex">
                 <div className="grid h-7 w-7 place-items-center border border-foreground bg-foreground font-mono text-[10px] text-background">
                   {user.email.charAt(0).toUpperCase()}
