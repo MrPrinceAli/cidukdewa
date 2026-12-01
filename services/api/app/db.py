@@ -63,7 +63,9 @@ CREATE TABLE IF NOT EXISTS discovery_runs (
     started_at TEXT NOT NULL,
     completed_at TEXT,
     items_found INTEGER NOT NULL DEFAULT 0,
-    error_summary TEXT
+    error_summary TEXT,
+    trigger TEXT,
+    stats TEXT NOT NULL DEFAULT '{}'
 );
 
 CREATE TABLE IF NOT EXISTS candidates (
@@ -160,6 +162,21 @@ CREATE TABLE IF NOT EXISTS submissions (
     created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS workspace_discovery_settings (
+    workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id),
+    enabled INTEGER NOT NULL DEFAULT 1,
+    adapters TEXT NOT NULL DEFAULT '["urlhaus","openphish","search","seed"]',
+    queries TEXT NOT NULL DEFAULT '',
+    tlds TEXT NOT NULL DEFAULT '',
+    seed_urls TEXT NOT NULL DEFAULT '',
+    auto_inspect INTEGER NOT NULL DEFAULT 1,
+    interval_minutes INTEGER NOT NULL DEFAULT 0,
+    search_provider TEXT NOT NULL DEFAULT 'serpapi',
+    search_api_key_enc TEXT,
+    search_engine_id TEXT,
+    updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS workspace_ai_settings (
     workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id),
     provider TEXT NOT NULL DEFAULT 'openai-compatible',
@@ -228,11 +245,22 @@ def connect(db_path: Path | None = None) -> sqlite3.Connection:
     return conn
 
 
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Add columns introduced after the first release, without dropping data."""
+    cols = {row[1] for row in conn.execute("PRAGMA table_info(discovery_runs)").fetchall()}
+    if cols:
+        if "trigger" not in cols:
+            conn.execute("ALTER TABLE discovery_runs ADD COLUMN trigger TEXT")
+        if "stats" not in cols:
+            conn.execute("ALTER TABLE discovery_runs ADD COLUMN stats TEXT NOT NULL DEFAULT '{}'")
+
+
 def init_db(db_path: Path | None = None) -> None:
     """Create the schema and seed a default workspace + local user."""
     conn = connect(db_path)
     try:
         conn.executescript(SCHEMA)
+        _migrate(conn)
         _seed(conn)
         conn.commit()
     finally:

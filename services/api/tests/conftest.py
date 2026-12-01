@@ -11,6 +11,10 @@ os.environ["APP_ENV"] = "test"
 os.environ["DEV_USER_EMAIL"] = "analyst@cidukdewa.local"
 os.environ["DEV_USER_PASSWORD"] = "cidukdewa"
 os.environ["DEEPSEEK_API_KEY"] = ""
+os.environ["AI_API_KEY"] = ""
+os.environ["AI_BASE_URL"] = ""
+os.environ["AI_MODEL"] = ""
+os.environ["SEARCH_API_KEY"] = ""
 
 import pytest  # noqa: E402
 
@@ -29,6 +33,7 @@ _TABLES_CHILD_FIRST = [
     "candidates",
     "discovery_runs",
     "workspace_ai_settings",
+    "workspace_discovery_settings",
 ]
 
 

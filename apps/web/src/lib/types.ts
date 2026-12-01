@@ -132,6 +132,56 @@ export interface Source {
   enabled: boolean;
 }
 
+export interface DiscoverySettings {
+  enabled: boolean;
+  adapters: string[];
+  queries: string[];
+  tlds: string[];
+  seed_urls: string[];
+  auto_inspect: boolean;
+  interval_minutes: number;
+  search_provider: string;
+  search_engine_id: string;
+  has_api_key: boolean;
+  api_key_masked: string;
+  source: "workspace" | "environment";
+}
+
+export interface DiscoveryAdapter {
+  key: string;
+  name: string;
+  enabled: boolean;
+  note: string;
+}
+
+export interface DiscoveryRun {
+  id: string;
+  status: string;
+  started_at: string;
+  completed_at: string | null;
+  items_found: number;
+  trigger: string;
+  stats: Record<string, unknown>;
+  error_summary: string | null;
+}
+
+export interface DiscoveryStatus {
+  settings: DiscoverySettings;
+  adapters: DiscoveryAdapter[];
+  runs: DiscoveryRun[];
+}
+
+export interface DiscoveryScanResult {
+  run_id: string;
+  trigger: string;
+  adapters: string[];
+  found: number;
+  created: number;
+  duplicates: number;
+  auto_inspect: boolean;
+  stats: Record<string, unknown>;
+}
+
 export interface QueueItem {
   submission_id: string;
   contest_normalized_url: string;

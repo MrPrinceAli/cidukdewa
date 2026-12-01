@@ -85,6 +85,18 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  discoveryStatus: () => request<import("./types").DiscoveryStatus>("/api/v1/discovery/status"),
+  saveDiscovery: (payload: Record<string, unknown>) =>
+    request<{ settings: import("./types").DiscoverySettings; adapters: import("./types").DiscoveryAdapter[] }>(
+      "/api/v1/settings/discovery",
+      { method: "PUT", body: JSON.stringify(payload) },
+    ),
+  scanDiscovery: (payload: Record<string, unknown>) =>
+    request<import("./types").DiscoveryScanResult>("/api/v1/discovery/scan", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  discoveryRuns: () => request<{ runs: import("./types").DiscoveryRun[] }>("/api/v1/discovery/runs"),
   aiSettings: () => request<AiSettings>("/api/v1/settings/ai"),
   saveAiSettings: (payload: {
     provider: string;

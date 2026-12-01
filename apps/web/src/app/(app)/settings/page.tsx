@@ -71,8 +71,8 @@ export default function SettingsPage() {
         </p>
       </div>
 
-      {msg && <div className="rounded-md border border-[hsl(161_76%_51%/0.35)] bg-[hsl(161_76%_51%/0.1)] px-3 py-2 text-xs text-[hsl(161_76%_62%)]">{msg}</div>}
-      {error && <div className="rounded-md border border-[hsl(0_90%_71%/0.35)] bg-[hsl(0_90%_71%/0.1)] px-3 py-2 text-xs text-[hsl(0_90%_78%)]">{error}</div>}
+      {msg && <div className="rounded-md border border-[hsl(161_76%_51%/0.35)] bg-[hsl(161_76%_51%/0.1)] px-3 py-2 text-xs text-success">{msg}</div>}
+      {error && <div className="rounded-md border border-[hsl(0_90%_71%/0.35)] bg-[hsl(0_90%_71%/0.1)] px-3 py-2 text-xs text-danger">{error}</div>}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>

@@ -55,6 +55,32 @@ class Settings:
         self.web_origin = os.getenv("WEB_ORIGIN", "http://localhost:3000").rstrip("/")
         self.crawler_url = os.getenv("CRAWLER_URL", "").rstrip("/")
 
+        # --- Automated discovery engine ---
+        self.discovery_enabled = _get_bool("DISCOVERY_ENABLED", True)
+        self.discovery_interval_minutes = int(os.getenv("DISCOVERY_INTERVAL_MINUTES", "0"))
+        self.discovery_max_items = int(os.getenv("DISCOVERY_MAX_ITEMS", "60"))
+        self.discovery_auto_inspect = _get_bool("DISCOVERY_AUTO_INSPECT", True)
+        self.discovery_auto_inspect_max = int(os.getenv("DISCOVERY_AUTO_INSPECT_MAX", "5"))
+        self.search_provider = os.getenv("SEARCH_PROVIDER", "serpapi")
+        self.search_api_url = os.getenv("SEARCH_API_URL", "").rstrip("/")
+        self.search_api_key = os.getenv("SEARCH_API_KEY", "").strip()
+        self.search_engine_id = os.getenv("SEARCH_ENGINE_ID", "").strip()
+        self.urlhaus_api_key = os.getenv("URLHAUS_API_KEY", "").strip()
+        self.discovery_keywords = os.getenv(
+            "DISCOVERY_KEYWORDS",
+            "slot, togel, judi, casino, taruhan, bandar, gacor, maxwin, deposit, "
+            "bonus, rtp, poker, sbobet, toto, pinjol, phishing, investasi",
+        )
+        self.discovery_tlds = os.getenv(
+            "DISCOVERY_TLDS", ".id, .co.id, .my.id, .biz.id, .online, .xyz, .top, .site, .vip"
+        )
+        self.discovery_seed_urls = os.getenv("DISCOVERY_SEED_URLS", "")
+        self.discovery_queries = os.getenv(
+            "DISCOVERY_QUERIES",
+            "situs slot gacor, link alternatif togel, bandar judi online, "
+            "situs taruhan bola, deposit pulsa slot, maxwin slot online",
+        )
+
         self.inspection_timeout = float(os.getenv("INSPECTION_TIMEOUT_SECONDS", "25"))
         self.max_redirects = int(os.getenv("MAX_REDIRECTS", "3"))
         self.max_html_bytes = int(os.getenv("MAX_HTML_BYTES", str(5 * 1024 * 1024)))

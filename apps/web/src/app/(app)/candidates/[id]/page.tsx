@@ -51,7 +51,7 @@ export default function CandidateDetailPage() {
     setReason("");
   }
 
-  if (error) return <div className="text-sm text-[hsl(0_90%_78%)]">{error}</div>;
+  if (error) return <div className="text-sm text-danger">{error}</div>;
   if (!bundle) return <div className="text-sm text-muted-foreground">Memuat kandidat...</div>;
 
   const c = bundle.candidate;
@@ -80,8 +80,8 @@ export default function CandidateDetailPage() {
         <Link href="/candidates"><Button variant="default">← Kembali</Button></Link>
       </div>
 
-      {msg && <div className="rounded-md border border-[hsl(161_76%_51%/0.35)] bg-[hsl(161_76%_51%/0.1)] px-3 py-2 text-xs text-[hsl(161_76%_62%)]">{msg}</div>}
-      {error && <div className="rounded-md border border-[hsl(0_90%_71%/0.35)] bg-[hsl(0_90%_71%/0.1)] px-3 py-2 text-xs text-[hsl(0_90%_78%)]">{error}</div>}
+      {msg && <div className="rounded-md border border-[hsl(161_76%_51%/0.35)] bg-[hsl(161_76%_51%/0.1)] px-3 py-2 text-xs text-success">{msg}</div>}
+      {error && <div className="rounded-md border border-[hsl(0_90%_71%/0.35)] bg-[hsl(0_90%_71%/0.1)] px-3 py-2 text-xs text-danger">{error}</div>}
 
       <Card>
         <CardContent className="flex flex-wrap items-center gap-2 pt-4">
@@ -179,7 +179,7 @@ export default function CandidateDetailPage() {
                   )}
                 </div>
               </div>
-              <div className="rounded-md border-l-2 border-[hsl(45_96%_56%)] bg-[hsl(45_96%_56%/0.06)] px-3 py-2 text-[11px] text-muted-foreground">
+              <div className="border-l-2 border-warning bg-warning/5 px-3 py-2 text-[11px] text-muted-foreground">
                 not_a_legal_determination: {String(ai.not_a_legal_determination)}
               </div>
             </div>
@@ -198,7 +198,7 @@ export default function CandidateDetailPage() {
                 {bundle.evidence.map((e) => (
                   <div key={e.id}>
                     <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="rounded-full border border-[hsl(187_87%_53%/0.3)] bg-[hsl(187_87%_53%/0.12)] px-2 py-0.5 text-[hsl(187_87%_60%)]">{e.evidence_type}</span>
+                      <span className="rounded-full border border-[hsl(187_87%_53%/0.3)] bg-[hsl(187_87%_53%/0.12)] px-2 py-0.5 text-accent">{e.evidence_type}</span>
                       <span className="text-muted-foreground">{e.byte_size} B</span>
                       <a className="text-accent hover:underline" href={`${API_URL}/evidence/${e.id}`} target="_blank" rel="noreferrer">lihat berkas</a>
                     </div>
@@ -236,7 +236,7 @@ export default function CandidateDetailPage() {
                 {bundle.reviews.map((r) => (
                   <div key={r.id} className="text-sm">
                     <div className="flex items-center gap-2">
-                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${r.decision === "APPROVE" ? "bg-[hsl(161_76%_51%/0.15)] text-[hsl(161_76%_60%)]" : r.decision === "REJECT" ? "bg-[hsl(0_90%_71%/0.15)] text-[hsl(0_90%_75%)]" : "bg-[hsl(45_96%_56%/0.15)] text-[hsl(45_96%_62%)]"}`}>{r.decision}</span>
+                      <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${r.decision === "APPROVE" ? "bg-[hsl(161_76%_51%/0.15)] text-success" : r.decision === "REJECT" ? "bg-[hsl(0_90%_71%/0.15)] text-danger" : "bg-[hsl(45_96%_56%/0.15)] text-warning"}`}>{r.decision}</span>
                       <span className="text-xs text-muted-foreground">{r.created_at?.slice(0, 19)}</span>
                     </div>
                     <div className="text-muted-foreground">{r.reason}</div>

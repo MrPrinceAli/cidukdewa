@@ -33,7 +33,18 @@ from . import auth
 from .config import get_settings
 from .db import connect, init_db, rows_to_dicts, row_to_dict
 from .schemas import AIAnalysis, CandidateCreate, ImportRequest, RecordResultRequest, ReviewRequest
-from .services import ai, ai_settings, dashboard, discovery, evidence, inspection, jobs, submissions
+from .services import (
+    ai,
+    ai_settings,
+    dashboard,
+    discovery,
+    discovery_engine,
+    discovery_settings,
+    evidence,
+    inspection,
+    jobs,
+    submissions,
+)
 from .services.candidates import (
     IntakeError,
     add_candidate,
@@ -67,6 +78,7 @@ templates = Jinja2Templates(directory=str(APP_DIR / "templates"))
 @app.on_event("startup")
 def _startup() -> None:
     init_db()
+    discovery_engine.start_scheduler()
 
 
 def get_db():
@@ -445,6 +457,60 @@ def api_me(request: Request):
 def api_get_ai_settings(request: Request, conn=Depends(get_db)):
     user = auth.require_api_user(request)
     return ai_settings.masked_status(conn, user["workspace_id"])
+
+
+@api.get("/v1/discovery/status")
+def api_discovery_status(request: Request, conn=Depends(get_db)):
+    user = auth.require_api_user(request)
+    cfg = discovery_settings.masked_status(conn, user["workspace_id"])
+    return {
+        "settings": cfg,
+        "adapters": discovery_engine.adapter_status(cfg),
+        "runs": discovery_engine.list_runs(conn, user["workspace_id"], 10),
+    }
+
+
+@api.put("/v1/settings/discovery")
+def api_put_discovery_settings(request: Request, payload: dict, conn=Depends(get_db)):
+    user = auth.require_api_user(request)
+    adapters = payload.get("adapters")
+    if not isinstance(adapters, list):
+        adapters = discovery_settings.DEFAULT_ADAPTERS
+    discovery_settings.save_discovery_settings(
+        conn,
+        user["workspace_id"],
+        enabled=bool(payload.get("enabled", True)),
+        adapters=[str(a) for a in adapters],
+        queries=str(payload.get("queries", "")),
+        tlds=str(payload.get("tlds", "")),
+        seed_urls=str(payload.get("seed_urls", "")),
+        auto_inspect=bool(payload.get("auto_inspect", True)),
+        interval_minutes=int(payload.get("interval_minutes", 0) or 0),
+        search_provider=str(payload.get("search_provider", "serpapi")),
+        search_engine_id=str(payload.get("search_engine_id", "")),
+        api_key=str(payload.get("api_key")) if payload.get("api_key") else None,
+    )
+    cfg = discovery_settings.masked_status(conn, user["workspace_id"])
+    return {"settings": cfg, "adapters": discovery_engine.adapter_status(cfg)}
+
+
+@api.post("/v1/discovery/scan")
+def api_discovery_scan(request: Request, payload: dict, conn=Depends(get_db)):
+    user = auth.require_api_user(request)
+    keys = [
+        "adapters", "queries", "tlds", "seed_urls", "search_provider",
+        "search_engine_id", "api_key", "max_items", "auto_inspect", "keywords",
+    ]
+    overrides = {k: payload.get(k) for k in keys if payload.get(k) is not None}
+    return discovery_engine.run_scan(
+        conn, user["workspace_id"], user["user_id"], overrides, trigger="manual"
+    )
+
+
+@api.get("/v1/discovery/runs")
+def api_discovery_runs(request: Request, conn=Depends(get_db)):
+    user = auth.require_api_user(request)
+    return {"runs": discovery_engine.list_runs(conn, user["workspace_id"], 25)}
 
 
 @api.put("/v1/settings/ai")

@@ -74,7 +74,7 @@ export default function CandidatesPage() {
 
       <Card>
         <CardContent className="p-0">
-          {error && <p className="p-4 text-xs text-[hsl(0_90%_78%)]">{error}</p>}
+          {error && <p className="p-4 text-xs text-danger">{error}</p>}
           {loading ? (
             <p className="p-4 text-xs text-muted-foreground">Memuat...</p>
           ) : items.length === 0 ? (

@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter, JetBrains_Mono, Space_Grotesk } from "next/font/google";
+import { Fraunces, Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 
 const sans = Inter({
@@ -8,11 +8,11 @@ const sans = Inter({
   display: "swap",
 });
 
-const display = Space_Grotesk({
+const display = Fraunces({
   subsets: ["latin"],
   variable: "--font-display",
   display: "swap",
-  weight: ["400", "500", "600", "700"],
+  weight: ["400", "500", "600", "700", "900"],
 });
 
 const mono = JetBrains_Mono({
@@ -23,14 +23,14 @@ const mono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "CidukDewa · OSINT & Cyber Threat Intelligence",
+  title: "CidukDewa · Mesin pencari web ilegal Indonesia",
   description:
-    "Temukan. Verifikasi. Laporkan. Platform OSINT dan cyber threat intelligence untuk menemukan, menginspeksi dengan aman, dan melaporkan situs web yang diduga ilegal, dengan bukti yang rapi dan keputusan manusia.",
+    "CidukDewa menyisir feed publik, hasil pencarian terarah, dan tautan seed untuk menemukan situs yang diduga ilegal. Inspeksi berjalan aman, bukti tersegel, keputusan tetap di tangan analis.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="id" className={`dark ${sans.variable} ${display.variable} ${mono.variable}`}>
+    <html lang="id" className={`${sans.variable} ${display.variable} ${mono.variable}`}>
       <body>{children}</body>
     </html>
   );

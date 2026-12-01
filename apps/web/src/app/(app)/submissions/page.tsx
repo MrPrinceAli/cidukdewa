@@ -102,14 +102,14 @@ export default function SubmissionsPage() {
         </a>
       </div>
 
-      {error && <div className="rounded-md border border-[hsl(0_90%_71%/0.35)] bg-[hsl(0_90%_71%/0.1)] px-3 py-2 text-xs text-[hsl(0_90%_78%)]">{error}</div>}
+      {error && <div className="rounded-md border border-[hsl(0_90%_71%/0.35)] bg-[hsl(0_90%_71%/0.1)] px-3 py-2 text-xs text-danger">{error}</div>}
 
       {summary && (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Card><CardContent className="pt-4"><div className="text-3xl font-bold text-[hsl(161_76%_56%)]">{summary.points}</div><div className="text-[11px] uppercase tracking-wider text-muted-foreground">Poin (VALID)</div></CardContent></Card>
+          <Card><CardContent className="pt-4"><div className="text-3xl font-bold text-success">{summary.points}</div><div className="text-[11px] uppercase tracking-wider text-muted-foreground">Poin (VALID)</div></CardContent></Card>
           <Card><CardContent className="pt-4"><div className="text-3xl font-bold text-accent">{summary.ready_to_submit}</div><div className="text-[11px] uppercase tracking-wider text-muted-foreground">Siap Submit</div></CardContent></Card>
           <Card><CardContent className="pt-4"><div className="text-3xl font-bold">{summary.submitted}</div><div className="text-[11px] uppercase tracking-wider text-muted-foreground">Terkirim</div></CardContent></Card>
-          <Card><CardContent className="pt-4"><div className="text-3xl font-bold text-[hsl(45_96%_60%)]">{summary.organizer_duplicate}</div><div className="text-[11px] uppercase tracking-wider text-muted-foreground">Duplikat Panitia</div></CardContent></Card>
+          <Card><CardContent className="pt-4"><div className="text-3xl font-bold text-warning">{summary.organizer_duplicate}</div><div className="text-[11px] uppercase tracking-wider text-muted-foreground">Duplikat Panitia</div></CardContent></Card>
         </div>
       )}
 

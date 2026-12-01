@@ -3,21 +3,24 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 rounded-md text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:pointer-events-none disabled:opacity-50",
+  "inline-flex items-center justify-center gap-2 rounded-none border text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50",
   {
     variants: {
       variant: {
         default:
-          "border border-border bg-card text-foreground hover:bg-[hsl(215_40%_16%)]",
+          "border-foreground/25 bg-transparent text-foreground hover:bg-foreground hover:text-background",
         primary:
-          "bg-[hsl(187_87%_53%)] text-[hsl(190_90%_8%)] hover:brightness-110",
+          "border-foreground bg-foreground text-background hover:border-accent hover:bg-accent hover:text-white",
+        accent:
+          "border-accent bg-accent text-white hover:border-foreground hover:bg-foreground",
         success:
-          "border border-[hsl(161_76%_51%/0.4)] bg-[hsl(161_76%_51%/0.15)] text-[hsl(161_76%_60%)] hover:bg-[hsl(161_76%_51%/0.22)]",
+          "border-success/40 bg-success/10 text-success hover:bg-success hover:text-white",
         warning:
-          "border border-[hsl(45_96%_56%/0.4)] bg-[hsl(45_96%_56%/0.15)] text-[hsl(45_96%_62%)] hover:bg-[hsl(45_96%_56%/0.22)]",
+          "border-warning/40 bg-warning/10 text-warning hover:bg-warning hover:text-white",
         danger:
-          "border border-[hsl(0_90%_71%/0.4)] bg-[hsl(0_90%_71%/0.15)] text-[hsl(0_90%_75%)] hover:bg-[hsl(0_90%_71%/0.22)]",
-        ghost: "hover:bg-[hsl(215_40%_16%)] text-muted-foreground",
+          "border-danger/40 bg-danger/10 text-danger hover:bg-danger hover:text-white",
+        ghost:
+          "border-transparent bg-transparent text-muted-foreground hover:bg-muted/10 hover:text-foreground",
       },
       size: {
         default: "h-9 px-4",

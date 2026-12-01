@@ -34,7 +34,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   if (error) {
     return (
       <div className="grid min-h-screen place-items-center p-6">
-        <div className="max-w-md rounded-lg border border-[hsl(0_90%_71%/0.35)] bg-[hsl(0_90%_71%/0.1)] p-5 text-sm text-[hsl(0_90%_80%)]">
+        <div className="max-w-md rounded-lg border border-[hsl(0_90%_71%/0.35)] bg-[hsl(0_90%_71%/0.1)] p-5 text-sm text-danger">
           {error}
         </div>
       </div>

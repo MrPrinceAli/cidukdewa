@@ -19,17 +19,11 @@ const config: Config = {
       },
       fontFamily: {
         sans: ["var(--font-sans)", "Inter", "system-ui", "sans-serif"],
-        display: ["var(--font-display)", "Space Grotesk", "system-ui", "sans-serif"],
+        display: ["var(--font-display)", "Fraunces", "Georgia", "serif"],
         mono: ["var(--font-mono)", "JetBrains Mono", "ui-monospace", "monospace"],
       },
-      borderRadius: {
-        lg: "0.9rem",
-        md: "0.65rem",
-        sm: "0.45rem",
-        "2xl": "1.4rem",
-      },
       boxShadow: {
-        glow: "0 0 0 1px hsl(186 96% 55% / 0.25), 0 20px 60px -20px hsl(186 96% 55% / 0.35)",
+        paper: "0 1px 0 0 hsl(var(--foreground) / 0.08)",
       },
     },
   },
