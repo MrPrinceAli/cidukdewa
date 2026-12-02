@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, Check, Radar } from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { pick, useLang } from "@/lib/i18n";
 import { LanguageToggle } from "@/components/language-toggle";
+import { BrandMark } from "@/components/brand";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -35,8 +36,8 @@ export default function LoginPage() {
       <aside className="relative hidden flex-col justify-between bg-foreground p-10 text-background lg:flex">
         <div className="pointer-events-none absolute inset-0 grid-paper opacity-[0.06]" />
         <div className="relative flex items-center gap-3">
-          <span className="grid h-8 w-8 place-items-center bg-accent text-white">
-            <Radar className="h-4 w-4" />
+          <span className="grid h-8 w-8 place-items-center bg-foreground text-background">
+            <BrandMark className="h-4 w-4" />
           </span>
           <span className="font-display text-lg font-bold">CidukDewa</span>
           <span className="font-mono text-[9px] uppercase tracking-[0.2em] text-background/50">OSINT / CTI</span>
@@ -77,7 +78,7 @@ export default function LoginPage() {
         <div className="w-full max-w-sm">
           <div className="mb-8 flex items-center justify-between lg:hidden">
             <div className="flex items-center gap-3">
-              <span className="grid h-8 w-8 place-items-center bg-foreground text-background"><Radar className="h-4 w-4" /></span>
+              <span className="grid h-8 w-8 place-items-center bg-foreground text-background"><BrandMark className="h-4 w-4" /></span>
               <span className="font-display text-lg font-bold">CidukDewa</span>
             </div>
             <LanguageToggle />

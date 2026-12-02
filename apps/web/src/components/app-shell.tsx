@@ -16,6 +16,7 @@ import type { User } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { pick, useLang } from "@/lib/i18n";
 import { LanguageToggle } from "@/components/language-toggle";
+import { BrandMark } from "@/components/brand";
 
 const NAV = [
   { href: "/dashboard", id: "Dashboard", en: "Dashboard", icon: LayoutDashboard },
@@ -25,17 +26,6 @@ const NAV = [
   { href: "/submissions", id: "Submission Queue", en: "Submission Queue", icon: Send },
   { href: "/settings", id: "Pengaturan", en: "Settings", icon: Settings2 },
 ];
-
-function Mark() {
-  return (
-    <svg viewBox="0 0 32 32" className="h-5 w-5" fill="none" aria-hidden="true">
-      <circle cx="16" cy="16" r="10" stroke="currentColor" strokeWidth="1.5" opacity="0.6" />
-      <circle cx="16" cy="16" r="5" stroke="currentColor" strokeWidth="1.5" />
-      <path d="M16 4v5M16 23v5M4 16h5M23 16h5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-      <circle cx="16" cy="16" r="2" fill="currentColor" />
-    </svg>
-  );
-}
 
 export function AppShell({ user, children }: { user: User; children: React.ReactNode }) {
   const pathname = usePathname();
@@ -56,7 +46,7 @@ export function AppShell({ user, children }: { user: User; children: React.React
       <aside className="sticky top-0 hidden h-screen w-60 flex-none flex-col border-r border-foreground/15 bg-background p-4 md:flex">
         <Link href="/" className="mb-7 flex items-center gap-2.5 px-1">
           <span className="grid h-8 w-8 place-items-center bg-foreground text-background">
-            <Mark />
+            <BrandMark className="h-5 w-5" />
           </span>
           <span className="leading-tight">
             <span className="block font-display text-base font-bold tracking-tight">CidukDewa</span>

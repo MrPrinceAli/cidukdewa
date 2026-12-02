@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { pick, useLang } from "@/lib/i18n";
 import { LanguageToggle } from "@/components/language-toggle";
+import { BrandMark } from "@/components/brand";
 import { Badge } from "@/components/ui/badge";
 
 const NAV = [
@@ -64,17 +65,6 @@ const PRINCIPLES = [
   },
 ];
 
-function Mark() {
-  return (
-    <svg viewBox="0 0 32 32" className="h-5 w-5" fill="none" aria-hidden="true">
-      <circle cx="16" cy="16" r="10" stroke="currentColor" strokeWidth="1.5" opacity="0.6" />
-      <circle cx="16" cy="16" r="5" stroke="currentColor" strokeWidth="1.5" />
-      <path d="M16 4v5M16 23v5M4 16h5M23 16h5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-      <circle cx="16" cy="16" r="2" fill="currentColor" />
-    </svg>
-  );
-}
-
 export default function LandingPage() {
   const { lang, t } = useLang();
   const L = (id: string, en: string) => t(id, en);
@@ -85,7 +75,7 @@ export default function LandingPage() {
         <div className="mx-auto flex h-16 max-w-[1120px] items-center justify-between px-6">
           <Link href="/" className="flex items-center gap-2.5">
             <span className="grid h-8 w-8 place-items-center bg-foreground text-background">
-              <Mark />
+              <BrandMark className="h-5 w-5" />
             </span>
             <span className="font-display text-lg font-bold tracking-tight">CidukDewa</span>
             <span className="hidden font-mono text-[9px] uppercase tracking-[0.2em] text-muted-foreground sm:block">
@@ -235,7 +225,7 @@ export default function LandingPage() {
       <footer className="border-t border-foreground/15">
         <div className="mx-auto flex max-w-[1120px] flex-col gap-6 px-6 py-10 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2.5">
-            <span className="grid h-7 w-7 place-items-center bg-foreground text-background"><Mark /></span>
+            <span className="grid h-7 w-7 place-items-center bg-foreground text-background"><BrandMark className="h-4 w-4" /></span>
             <span className="font-display text-sm font-bold">CidukDewa</span>
           </div>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted-foreground">
