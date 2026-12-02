@@ -5,9 +5,12 @@ import { useRouter } from "next/navigation";
 import { api, ApiError } from "@/lib/api";
 import type { User } from "@/lib/types";
 import { AppShell } from "@/components/app-shell";
+import { useLang } from "@/lib/i18n";
+import { BrandMark } from "@/components/brand";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const { t } = useLang();
   const [user, setUser] = useState<User | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -33,9 +36,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   if (error) {
     return (
-      <div className="grid min-h-screen place-items-center p-6">
-        <div className="max-w-md rounded-lg border border-[hsl(0_90%_71%/0.35)] bg-[hsl(0_90%_71%/0.1)] p-5 text-sm text-danger">
-          {error}
+      <div className="page-enter grid min-h-screen place-items-center p-6">
+        <div className="max-w-md border border-danger/40 bg-danger/5 p-5 text-sm text-danger">
+          {t("Tidak dapat terhubung ke backend API. Pastikan layanan API berjalan.", "Cannot reach the backend API. Make sure the API service is running.")}
         </div>
       </div>
     );
@@ -43,8 +46,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   if (!user) {
     return (
-      <div className="grid min-h-screen place-items-center text-sm text-muted-foreground">
-        Memuat sesi...
+      <div className="page-enter grid min-h-screen place-items-center bg-background">
+        <div className="flex items-center gap-3 font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+          <BrandMark className="h-5 w-5 text-foreground" />
+          {t("Memuat sesi...", "Loading session...")}
+        </div>
       </div>
     );
   }

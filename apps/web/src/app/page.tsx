@@ -70,7 +70,7 @@ export default function LandingPage() {
   const L = (id: string, en: string) => t(id, en);
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="page-enter min-h-screen bg-background">
       <header className="sticky top-0 z-40 border-b border-foreground/10 bg-background/85 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-[1120px] items-center justify-between px-6">
           <Link href="/" className="flex items-center gap-2.5">

@@ -132,7 +132,11 @@ export function AppShell({ user, children }: { user: User; children: React.React
           </nav>
         </header>
 
-        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6">{children}</main>
+        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6">
+          <div key={pathname} className="page-enter">
+            {children}
+          </div>
+        </main>
       </div>
     </div>
   );

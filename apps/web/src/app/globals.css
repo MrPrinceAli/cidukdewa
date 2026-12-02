@@ -121,6 +121,8 @@
 
   .animate-float { animation: float 8s ease-in-out infinite; }
   .animate-pulse-ring { animation: pulse-ring 3s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+
+  .page-enter { animation: page-in 0.38s cubic-bezier(0.22, 1, 0.36, 1) both; }
 }
 
 @keyframes marquee {
@@ -138,6 +140,11 @@
 @keyframes pulse-ring {
   0% { transform: scale(0.8); opacity: 0.8; }
   80%, 100% { transform: scale(1.7); opacity: 0; }
+}
+
+@keyframes page-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
