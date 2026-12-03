@@ -97,7 +97,7 @@ npm run dev
 Open http://localhost:3000. Default local login:
 
 - Email: `analyst@cidukdewa.local`
-- Password: `cidukdewa`
+- Password: `cidukdewa123`
 
 **3. Optional — isolated crawler** (port 8100) and **gateway** (port 8080):
 
@@ -128,6 +128,27 @@ OpenAI-compatible provider. Two options:
 - **Settings UI**: open **Settings**, enter base URL, model, and token, then save.
   The token is **encrypted at rest** (Fernet, keyed by `AI_CONFIG_KEY` /
   `SESSION_SECRET`) and never returned to the browser.
+
+## Hunting engine (no accounts needed)
+
+Discovery runs without any API key:
+
+| Adapter | What it finds |
+|---|---|
+| **Mirror Hunter** | Opens domains Komdigi blocked most recently (tail of the TrustPositif list) and collects where they now redirect or link: the operators' new mirrors. |
+| **Snowball** | After a page scores as suspicious, its outbound links to other suspicious sites become new candidates (one hop per inspection). |
+| **crt.sh** | Newly issued TLS certificates for gambling keywords (crt.sh is often overloaded; failures are isolated). |
+| **OpenPhish** | Public phishing feed, filtered to Indonesian targets. |
+| URLhaus / Search / Seed | Optional; need an abuse.ch key, a search API key, or seed URLs. |
+
+Every candidate gets a keyword **signal score** (0-100; also flags compromised `.go.id`/`.ac.id`
+sites) and a **TrustPositif status**: the official blocklist (~10M domains) is downloaded daily
+and indexed locally as a Bloom filter, so "already blocked" sites can be hidden.
+
+The **Verify** tab shows unreviewed candidates strongest-first, opens each site in one reused
+pop-up window (opener cut before load), and records a decision with one key:
+`V` illegal, `B` not illegal, `R` unsure, `S` skip, `O` open. "Illegal" can go straight to the
+submission queue; submitting to the organizer stays manual.
 
 ## Tests
 

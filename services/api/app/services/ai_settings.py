@@ -8,12 +8,51 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import ipaddress
 import sqlite3
+from urllib.parse import urlsplit
 
 from cryptography.fernet import Fernet, InvalidToken
 
 from ..config import get_settings
 from ..db import utcnow
+from ..security.ssrf import SsrfBlockedError, is_forbidden_ip, validate_scheme_and_host
+
+
+class AISettingsError(ValueError):
+    pass
+
+
+def validate_base_url(base_url: str) -> str:
+    """Workspace-supplied provider URLs must be public HTTPS endpoints.
+
+    (Environment-configured URLs are trusted operator configuration and are not
+    restricted.) DNS is checked again, and pinned, on every request.
+    """
+    url = base_url.strip().rstrip("/")
+    try:
+        scheme, host = validate_scheme_and_host(url)
+    except SsrfBlockedError as exc:
+        raise AISettingsError(f"Base URL tidak diizinkan: {exc.reason}") from exc
+    if scheme != "https":
+        raise AISettingsError("Base URL harus memakai https://")
+    try:
+        ipaddress.ip_address(host.strip("[]"))
+        is_ip = True
+    except ValueError:
+        is_ip = False
+    if is_ip:
+        forbidden, reason = is_forbidden_ip(host)
+        if forbidden:
+            raise AISettingsError(f"Base URL tidak diizinkan: {reason}")
+    elif "." not in host:
+        raise AISettingsError("Base URL harus berupa domain publik")
+    return url
+
+
+def _origin(url: str | None) -> tuple[str, str]:
+    parts = urlsplit(url or "")
+    return (parts.scheme.lower(), (parts.hostname or "").lower())
 
 
 def _fernet() -> Fernet:
@@ -61,13 +100,23 @@ def save_workspace_ai_settings(
     api_key: str | None,
     enabled: bool,
 ) -> dict:
+    if base_url:
+        base_url = validate_base_url(base_url)
     existing = conn.execute(
-        "SELECT api_key_enc FROM workspace_ai_settings WHERE workspace_id = ?", (workspace_id,)
+        "SELECT api_key_enc, base_url FROM workspace_ai_settings WHERE workspace_id = ?",
+        (workspace_id,),
     ).fetchone()
-    # An empty api_key on update keeps the previously stored token.
+    # An empty api_key on update keeps the previously stored token, but only for
+    # the same provider origin: otherwise anyone able to edit settings could point
+    # the stored token at their own server.
     if api_key:
         enc = encrypt_secret(api_key)
-    elif existing:
+    elif existing and existing["api_key_enc"]:
+        if _origin(existing["base_url"]) != _origin(base_url):
+            raise AISettingsError(
+                "Base URL berubah: masukkan ulang token untuk provider baru "
+                "(token lama tidak dikirim ke alamat lain)."
+            )
         enc = existing["api_key_enc"]
     else:
         enc = None

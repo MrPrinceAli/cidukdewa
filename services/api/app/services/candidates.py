@@ -1,10 +1,16 @@
 """Candidate registry operations."""
 from __future__ import annotations
 
+import json
 import sqlite3
 from urllib.parse import urlsplit
 
-from ..db import audit, new_id, rows_to_dicts, utcnow, row_to_dict
+from ..db import audit, new_id, row_to_dict, rows_to_dicts, utcnow
+from . import signals, trustpositif
+
+# Once a human approved a candidate (or it went to the organizer), automated steps
+# such as re-inspection or AI analysis must never move it back in the lifecycle.
+PROTECTED_STATUSES = frozenset({"HUMAN_APPROVED", "READY_TO_SUBMIT", "SUBMITTED"})
 
 
 class IntakeError(ValueError):
@@ -88,12 +94,19 @@ def add_candidate(
         return {**row_to_dict(existing), "deduplicated": True}
 
     cid = new_id()
+    pre = signals.score_text(url, note, host=host)
     conn.execute(
         """INSERT INTO candidates
            (id, workspace_id, original_url, normalized_input_url, hostname, category,
-            lifecycle_status, first_seen_at, last_seen_at, created_by, created_at, updated_at)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
-        (cid, workspace_id, url.strip(), normalized, host, None, "DISCOVERED", now, now, user_id, now, now),
+            lifecycle_status, first_seen_at, last_seen_at, created_by, created_at, updated_at,
+            signal_score, signal_category, signal_hits, institution_compromise,
+            trustpositif_status, trustpositif_checked_at)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        (
+            cid, workspace_id, url.strip(), normalized, host, None, "DISCOVERED", now, now,
+            user_id, now, now, pre["score"], pre["category"], json.dumps(pre["hits"]),
+            1 if pre["institution_compromise"] else 0, trustpositif.lookup(host), now,
+        ),
     )
     if source_id:
         _link_source(conn, cid, source_id, discovery_run_id, url, note)
@@ -149,8 +162,9 @@ def list_candidates(
         sql.append("AND cs.source_id = ?")
         params.append(source_id)
     if search:
-        sql.append("AND (c.original_url LIKE ? OR c.hostname LIKE ?)")
-        params.extend([f"%{search}%", f"%{search}%"])
+        pattern = "%" + search.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        sql.append("AND (c.original_url LIKE ? ESCAPE '\\' OR c.hostname LIKE ? ESCAPE '\\')")
+        params.extend([pattern, pattern])
     sql.append("GROUP BY c.id ORDER BY c.created_at DESC LIMIT ?")
     params.append(limit)
     rows = conn.execute(" ".join(sql), params).fetchall()
@@ -163,6 +177,48 @@ def get_candidate(conn: sqlite3.Connection, workspace_id: str, candidate_id: str
         (workspace_id, candidate_id),
     ).fetchone()
     return row_to_dict(row)
+
+
+def advance_lifecycle(
+    conn: sqlite3.Connection, candidate_id: str, status: str, category: str | None = None
+) -> bool:
+    """Lifecycle update for automated steps (inspection, AI).
+
+    Leaves human-approved / queued / submitted candidates where they are, so a
+    re-run never drops an entry out of the submission queue. Returns True when
+    the lifecycle was changed.
+    """
+    row = conn.execute(
+        "SELECT lifecycle_status FROM candidates WHERE id = ?", (candidate_id,)
+    ).fetchone()
+    if row and row["lifecycle_status"] in PROTECTED_STATUSES:
+        if category is not None:
+            conn.execute(
+                "UPDATE candidates SET category = ?, updated_at = ? WHERE id = ?",
+                (category, utcnow(), candidate_id),
+            )
+        return False
+    set_lifecycle(conn, candidate_id, status, category=category)
+    return True
+
+
+def update_signals(conn: sqlite3.Connection, candidate_id: str, *texts: str | None) -> dict:
+    """Re-score a candidate with page content (keeps the higher of URL and page score)."""
+    row = conn.execute(
+        "SELECT original_url, hostname, signal_score FROM candidates WHERE id = ?", (candidate_id,)
+    ).fetchone()
+    if not row:
+        return {}
+    result = signals.score_text(row["original_url"], *texts, host=row["hostname"])
+    conn.execute(
+        """UPDATE candidates SET signal_score = ?, signal_category = ?, signal_hits = ?,
+           institution_compromise = ?, updated_at = ? WHERE id = ?""",
+        (
+            result["score"], result["category"], json.dumps(result["hits"]),
+            1 if result["institution_compromise"] else 0, utcnow(), candidate_id,
+        ),
+    )
+    return result
 
 
 def set_lifecycle(conn: sqlite3.Connection, candidate_id: str, status: str, category: str | None = None) -> None:

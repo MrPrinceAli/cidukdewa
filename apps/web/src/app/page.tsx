@@ -74,8 +74,8 @@ export default function LandingPage() {
       <header className="sticky top-0 z-40 border-b border-foreground/10 bg-background/85 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-[1120px] items-center justify-between px-6">
           <Link href="/" className="flex items-center gap-2.5">
-            <span className="grid h-8 w-8 place-items-center bg-foreground text-background">
-              <BrandMark className="h-5 w-5" />
+            <span className="grid h-8 w-8 place-items-center">
+              <BrandMark className="h-full w-full" />
             </span>
             <span className="font-display text-lg font-bold tracking-tight">CidukDewa</span>
             <span className="hidden font-mono text-[9px] uppercase tracking-[0.2em] text-muted-foreground sm:block">
@@ -225,7 +225,7 @@ export default function LandingPage() {
       <footer className="border-t border-foreground/15">
         <div className="mx-auto flex max-w-[1120px] flex-col gap-6 px-6 py-10 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2.5">
-            <span className="grid h-7 w-7 place-items-center bg-foreground text-background"><BrandMark className="h-4 w-4" /></span>
+            <span className="grid h-7 w-7 place-items-center"><BrandMark className="h-full w-full" /></span>
             <span className="font-display text-sm font-bold">CidukDewa</span>
           </div>
           <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm text-muted-foreground">

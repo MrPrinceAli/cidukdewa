@@ -15,6 +15,10 @@ os.environ["AI_API_KEY"] = ""
 os.environ["AI_BASE_URL"] = ""
 os.environ["AI_MODEL"] = ""
 os.environ["SEARCH_API_KEY"] = ""
+os.environ["TRUSTPOSITIF_ENABLED"] = "0"
+os.environ["SNOWBALL_ENABLED"] = "1"
+os.environ["AI_AUTO_TRIAGE"] = "0"
+os.environ["ENABLE_PLAYWRIGHT"] = "0"
 
 import pytest  # noqa: E402
 

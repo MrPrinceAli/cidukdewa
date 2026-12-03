@@ -18,8 +18,10 @@ import httpx
 from ..config import Settings, get_settings
 from ..db import audit, new_id, rows_to_dicts, utcnow
 from ..schemas import AIAnalysis
+from ..security.safe_fetch import _prefer_ipv4, pin_request
+from ..security.ssrf import check_url_safe
 from .ai_settings import get_workspace_ai_settings
-from .candidates import get_candidate, set_lifecycle
+from .candidates import advance_lifecycle, get_candidate
 from .evidence import resolve_private_path
 
 PROMPT_VERSION = "analysis-v1"
@@ -61,6 +63,9 @@ class ProviderConfig:
     model: str
     api_key: str
     provider: str = "openai-compatible"
+    # Operator-configured (environment) endpoints are trusted; workspace-supplied
+    # endpoints are SSRF-checked and DNS-pinned on every request.
+    trusted: bool = True
 
 
 class LLMProvider(Protocol):
@@ -95,11 +100,25 @@ class OpenAICompatibleProvider:
             "Authorization": f"Bearer {self._config.api_key}",
             "Content-Type": "application/json",
         }
+        target = url
+        extensions: dict = {}
+        if not self._config.trusted:
+            verdict = check_url_safe(url)
+            if not verdict.safe:
+                raise AIError(f"Base URL provider diblokir: {verdict.reason}")
+            target, pin_headers, extensions = pin_request(url, _prefer_ipv4(verdict.resolved_ips)[0])
+            headers.update(pin_headers)
         try:
-            resp = httpx.post(url, json=payload, headers=headers, timeout=90)
+            with httpx.Client(timeout=90) as client:
+                resp = client.post(
+                    target, json=payload, headers=headers, extensions=extensions,
+                    follow_redirects=False,
+                )
             resp.raise_for_status()
+        except httpx.HTTPStatusError as exc:
+            raise AIError(f"Permintaan LLM gagal: HTTP {exc.response.status_code}") from exc
         except httpx.HTTPError as exc:
-            raise AIError(f"Permintaan LLM gagal: {exc}") from exc
+            raise AIError(f"Permintaan LLM gagal: {type(exc).__name__}") from exc
         data = resp.json()
         try:
             content = data["choices"][0]["message"]["content"]
@@ -117,7 +136,7 @@ def resolve_provider_config(
         if ws and ws["enabled"] and ws["api_key"] and ws["base_url"] and ws["model"]:
             return ProviderConfig(
                 base_url=ws["base_url"], model=ws["model"], api_key=ws["api_key"],
-                provider=ws["provider"],
+                provider=ws["provider"], trusted=False,
             )
     if settings.ai_enabled and settings.ai_base_url and settings.ai_model:
         return ProviderConfig(
@@ -222,7 +241,7 @@ def analyze_candidate(
         ),
     )
     # AI never approves or submits; it only moves the candidate into review.
-    set_lifecycle(conn, candidate_id, "NEEDS_REVIEW", category=analysis.category.value)
+    advance_lifecycle(conn, candidate_id, "NEEDS_REVIEW", category=analysis.category.value)
     audit(
         conn, workspace_id, None, "candidate", candidate_id, "ai_analyzed",
         {"classification_id": classification_id, "category": analysis.category.value},

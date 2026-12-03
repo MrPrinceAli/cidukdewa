@@ -42,7 +42,12 @@ impl RateLimiter {
 
     fn allow(&self, key: &str) -> bool {
         let now = Instant::now();
-        let mut map = self.buckets.lock().unwrap();
+        let mut map = self.buckets.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        // Drop expired windows so the map cannot grow without bound.
+        if map.len() > 10_000 {
+            let window = self.window;
+            map.retain(|_, (start, _)| now.duration_since(*start) <= window);
+        }
         let entry = map.entry(key.to_string()).or_insert((now, 0));
         if now.duration_since(entry.0) > self.window {
             *entry = (now, 0);
@@ -156,7 +161,8 @@ async fn proxy(
                     HeaderName::from_bytes(name.as_str().as_bytes()),
                     HeaderValue::from_bytes(value.as_bytes()),
                 ) {
-                    out.insert(hn, hv);
+                    // append, not insert: multiple Set-Cookie headers must all survive.
+                    out.append(hn, hv);
                 }
             }
             (status, out, Body::from(bytes)).into_response()
@@ -195,6 +201,8 @@ async fn main() {
         upstream,
         client: reqwest::Client::builder()
             .timeout(Duration::from_secs(120))
+            // A proxy must hand redirects (and their Set-Cookie headers) to the browser.
+            .redirect(reqwest::redirect::Policy::none())
             .build()
             .expect("client"),
         limiter: RateLimiter::new(max_requests, Duration::from_secs(60)),
@@ -223,4 +231,35 @@ async fn main() {
     )
     .await
     .expect("serve");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn limiter_blocks_after_max_and_isolates_keys() {
+        let limiter = RateLimiter::new(2, Duration::from_secs(60));
+        assert!(limiter.allow("a"));
+        assert!(limiter.allow("a"));
+        assert!(!limiter.allow("a"));
+        assert!(limiter.allow("b"));
+    }
+
+    #[test]
+    fn limiter_evicts_expired_entries() {
+        let limiter = RateLimiter::new(5, Duration::from_millis(1));
+        for i in 0..10_001 {
+            limiter.allow(&format!("ip-{i}"));
+        }
+        std::thread::sleep(Duration::from_millis(5));
+        limiter.allow("trigger");
+        assert!(limiter.buckets.lock().unwrap().len() < 10);
+    }
+
+    #[test]
+    fn hop_by_hop_headers_are_filtered() {
+        assert!(is_hop_by_hop("connection"));
+        assert!(!is_hop_by_hop("set-cookie"));
+    }
 }

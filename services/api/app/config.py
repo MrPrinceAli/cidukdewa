@@ -34,7 +34,7 @@ class Settings:
         self.database_url = os.getenv("DATABASE_URL", "").strip()
 
         self.dev_user_email = os.getenv("DEV_USER_EMAIL", "analyst@cidukdewa.local")
-        self.dev_user_password = os.getenv("DEV_USER_PASSWORD", "cidukdewa")
+        self.dev_user_password = os.getenv("DEV_USER_PASSWORD", "cidukdewa123")
         self.session_secret = os.getenv("SESSION_SECRET", "dev-insecure-secret-change-me")
 
         # Generic OpenAI-compatible provider. Users supply base URL + token.
@@ -60,7 +60,7 @@ class Settings:
         self.discovery_interval_minutes = int(os.getenv("DISCOVERY_INTERVAL_MINUTES", "0"))
         self.discovery_max_items = int(os.getenv("DISCOVERY_MAX_ITEMS", "60"))
         self.discovery_auto_inspect = _get_bool("DISCOVERY_AUTO_INSPECT", True)
-        self.discovery_auto_inspect_max = int(os.getenv("DISCOVERY_AUTO_INSPECT_MAX", "5"))
+        self.discovery_auto_inspect_max = int(os.getenv("DISCOVERY_AUTO_INSPECT_MAX", "12"))
         self.search_provider = os.getenv("SEARCH_PROVIDER", "serpapi")
         self.search_api_url = os.getenv("SEARCH_API_URL", "").rstrip("/")
         self.search_api_key = os.getenv("SEARCH_API_KEY", "").strip()
@@ -78,7 +78,10 @@ class Settings:
         self.discovery_queries = os.getenv(
             "DISCOVERY_QUERIES",
             "situs slot gacor, link alternatif togel, bandar judi online, "
-            "situs taruhan bola, deposit pulsa slot, maxwin slot online",
+            "situs taruhan bola, deposit pulsa slot, maxwin slot online, "
+            # compromised institutional sites injected with gambling pages
+            "slot gacor site:ac.id, slot gacor site:go.id, togel site:sch.id, "
+            "situs slot site:desa.id",
         )
 
         self.inspection_timeout = float(os.getenv("INSPECTION_TIMEOUT_SECONDS", "25"))

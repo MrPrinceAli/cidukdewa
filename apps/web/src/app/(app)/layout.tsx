@@ -48,7 +48,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     return (
       <div className="page-enter grid min-h-screen place-items-center bg-background">
         <div className="flex items-center gap-3 font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
-          <BrandMark className="h-5 w-5 text-foreground" />
+          <BrandMark className="h-6 w-6" />
           {t("Memuat sesi...", "Loading session...")}
         </div>
       </div>

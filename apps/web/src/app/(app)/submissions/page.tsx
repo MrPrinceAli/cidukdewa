@@ -10,10 +10,13 @@ import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { CategoryBadge, OrganizerBadge } from "@/components/ui/badge";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
+import { useLang } from "@/lib/i18n";
 
 const STATUSES = ["NOT_SUBMITTED", "PENDING", "VALID", "REJECTED", "DUPLICATE", "DISQUALIFIED"];
 
 function QueueRow({ item, onSaved }: { item: QueueItem; onSaved: () => void }) {
+  const { t } = useLang();
+  const L = (id: string, en: string) => t(id, en);
   const [status, setStatus] = useState(item.organizer_status);
   const [reference, setReference] = useState(item.organizer_reference ?? "");
   const [reason, setReason] = useState("");
@@ -48,10 +51,12 @@ function QueueRow({ item, onSaved }: { item: QueueItem; onSaved: () => void }) {
   return (
     <TR>
       <TD className="max-w-[300px]">
-        <Link href={`/candidates/${item.candidate_id}`} className="text-accent hover:underline truncate-1 block">
+        <Link href={`/candidates/${item.candidate_id}`} className="block truncate-1 text-accent hover:underline">
           {item.original_url}
         </Link>
-        <Button size="sm" variant="ghost" className="mt-1" onClick={copy}>{copied ? "Tersalin" : "Salin URL"}</Button>
+        <Button size="sm" variant="ghost" className="mt-1" onClick={copy}>
+          {copied ? L("Tersalin", "Copied") : L("Salin URL", "Copy URL")}
+        </Button>
       </TD>
       <TD className="font-mono text-xs">{item.contest_normalized_url}</TD>
       <TD><CategoryBadge category={item.category} /></TD>
@@ -61,9 +66,9 @@ function QueueRow({ item, onSaved }: { item: QueueItem; onSaved: () => void }) {
           <Select value={status} onChange={(e) => setStatus(e.target.value)}>
             {STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
           </Select>
-          <Input placeholder="Referensi entri (opsional)" value={reference} onChange={(e) => setReference(e.target.value)} />
-          <Input placeholder="Alasan organizer (opsional)" value={reason} onChange={(e) => setReason(e.target.value)} />
-          <Button size="sm" variant="primary" onClick={save} disabled={busy}>Simpan</Button>
+          <Input placeholder={L("Referensi entri (opsional)", "Entry reference (optional)")} value={reference} onChange={(e) => setReference(e.target.value)} />
+          <Input placeholder={L("Alasan organizer (opsional)", "Organizer reason (optional)")} value={reason} onChange={(e) => setReason(e.target.value)} />
+          <Button size="sm" variant="primary" onClick={save} disabled={busy}>{L("Simpan", "Save")}</Button>
         </div>
       </TD>
     </TR>
@@ -71,6 +76,8 @@ function QueueRow({ item, onSaved }: { item: QueueItem; onSaved: () => void }) {
 }
 
 export default function SubmissionsPage() {
+  const { t } = useLang();
+  const L = (id: string, en: string) => t(id, en);
   const [queue, setQueue] = useState<QueueItem[]>([]);
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -92,9 +99,12 @@ export default function SubmissionsPage() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold">Submission Queue</h1>
-          <p className="text-xs text-muted-foreground">
-            Hanya kandidat yang disetujui manusia, valid aturan kontes, dan non-duplikat internal.
+          <h1 className="font-display text-3xl font-semibold tracking-tight">Submission Queue</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            {L(
+              "Hanya kandidat yang disetujui manusia, valid aturan kontes, dan non-duplikat internal.",
+              "Only candidates approved by a human, valid under contest rules, and free of internal duplicates.",
+            )}
           </p>
         </div>
         <a href={`${API_URL}/api/v1/export/candidates.csv`}>
@@ -102,27 +112,30 @@ export default function SubmissionsPage() {
         </a>
       </div>
 
-      {error && <div className="rounded-md border border-[hsl(0_90%_71%/0.35)] bg-[hsl(0_90%_71%/0.1)] px-3 py-2 text-xs text-danger">{error}</div>}
+      {error && <div className="border border-danger/40 bg-danger/5 px-3 py-2 text-xs text-danger">{error}</div>}
 
       {summary && (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Card><CardContent className="pt-4"><div className="text-3xl font-bold text-success">{summary.points}</div><div className="text-[11px] uppercase tracking-wider text-muted-foreground">Poin (VALID)</div></CardContent></Card>
-          <Card><CardContent className="pt-4"><div className="text-3xl font-bold text-accent">{summary.ready_to_submit}</div><div className="text-[11px] uppercase tracking-wider text-muted-foreground">Siap Submit</div></CardContent></Card>
-          <Card><CardContent className="pt-4"><div className="text-3xl font-bold">{summary.submitted}</div><div className="text-[11px] uppercase tracking-wider text-muted-foreground">Terkirim</div></CardContent></Card>
-          <Card><CardContent className="pt-4"><div className="text-3xl font-bold text-warning">{summary.organizer_duplicate}</div><div className="text-[11px] uppercase tracking-wider text-muted-foreground">Duplikat Panitia</div></CardContent></Card>
+          <Card><CardContent className="pt-4"><div className="font-display text-3xl font-semibold text-success">{summary.points}</div><div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{L("Poin (VALID)", "Points (VALID)")}</div></CardContent></Card>
+          <Card><CardContent className="pt-4"><div className="font-display text-3xl font-semibold text-accent">{summary.ready_to_submit}</div><div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{L("Siap Submit", "Ready to submit")}</div></CardContent></Card>
+          <Card><CardContent className="pt-4"><div className="font-display text-3xl font-semibold">{summary.submitted}</div><div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{L("Terkirim", "Submitted")}</div></CardContent></Card>
+          <Card><CardContent className="pt-4"><div className="font-display text-3xl font-semibold text-warning">{summary.organizer_duplicate}</div><div className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{L("Duplikat Panitia", "Organizer duplicate")}</div></CardContent></Card>
         </div>
       )}
 
       <Card>
-        <CardHeader><CardTitle>Antrean</CardTitle></CardHeader>
+        <CardHeader><CardTitle>{L("Antrean", "Queue")}</CardTitle></CardHeader>
         <CardContent className="p-0">
           {queue.length === 0 ? (
             <p className="p-4 text-xs text-muted-foreground">
-              Antrean kosong. Setujui kandidat di Review Workspace lalu klik &quot;Siapkan ke Antrean Submit&quot;.
+              {L(
+                "Antrean kosong. Setujui kandidat di Review Workspace lalu klik Siapkan ke Antrean Submit.",
+                "The queue is empty. Approve a candidate in Review Workspace, then click Prepare for submission.",
+              )}
             </p>
           ) : (
             <Table>
-              <THead><TR><TH>URL</TH><TH>Contest key</TH><TH>Kategori</TH><TH>Status</TH><TH>Catat Hasil</TH></TR></THead>
+              <THead><TR><TH>URL</TH><TH>Contest key</TH><TH>{L("Kategori", "Category")}</TH><TH>Status</TH><TH>{L("Catat Hasil", "Record result")}</TH></TR></THead>
               <TBody>
                 {queue.map((item) => <QueueRow key={item.submission_id} item={item} onSaved={load} />)}
               </TBody>
@@ -131,7 +144,10 @@ export default function SubmissionsPage() {
         </CardContent>
       </Card>
       <p className="text-[11px] text-muted-foreground">
-        Submit dilakukan manual melalui portal resmi. Aplikasi tidak mengotomasi portal panitia. Skor hanya menghitung status organizer VALID.
+        {L(
+          "Submit dilakukan manual melalui portal resmi. Aplikasi tidak mengotomasi portal panitia. Skor hanya menghitung status organizer VALID.",
+          "Submission is done manually through the official portal. The app does not automate the organizer portal. Scores count only organizer VALID status.",
+        )}
       </p>
     </div>
   );

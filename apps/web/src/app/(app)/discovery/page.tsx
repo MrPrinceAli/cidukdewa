@@ -30,7 +30,7 @@ export default function DiscoveryPage() {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<DiscoveryScanResult | null>(null);
 
-  const [adapters, setAdapters] = useState<string[]>(["urlhaus", "openphish", "search", "seed"]);
+  const [adapters, setAdapters] = useState<string[]>(["mirrors", "sequence", "crtsh", "openphish", "urlhaus", "search", "seed"]);
   const [keywords, setKeywords] = useState("");
   const [queries, setQueries] = useState("");
   const [tlds, setTlds] = useState("");
@@ -41,6 +41,7 @@ export default function DiscoveryPage() {
   const [provider, setProvider] = useState("serpapi");
   const [engineId, setEngineId] = useState("");
   const [apiKey, setApiKey] = useState("");
+  const [urlhausKey, setUrlhausKey] = useState("");
   const [interval, setIntervalMin] = useState(0);
   const [enabled, setEnabled] = useState(true);
 
@@ -55,7 +56,7 @@ export default function DiscoveryPage() {
       .then((s) => {
         setStatus(s);
         const st = s.settings;
-        setAdapters(st.adapters?.length ? st.adapters : ["urlhaus", "openphish", "search", "seed"]);
+        setAdapters(st.adapters?.length ? st.adapters : ["mirrors", "sequence", "crtsh", "openphish", "urlhaus", "search", "seed"]);
         setQueries(st.queries.join(", "));
         setTlds(st.tlds.join(", "));
         setSeeds(st.seed_urls.join("\n"));
@@ -125,8 +126,10 @@ export default function DiscoveryPage() {
         search_engine_id: engineId,
       };
       if (apiKey.trim()) payload.api_key = apiKey;
+      if (urlhausKey.trim()) payload.urlhaus_api_key = urlhausKey;
       await api.saveDiscovery(payload);
       setApiKey("");
+      setUrlhausKey("");
       setMsg(L("Konfigurasi discovery tersimpan.", "Discovery settings saved."));
       load();
     } catch (err) {
@@ -350,6 +353,21 @@ export default function DiscoveryPage() {
               <Field label={status?.settings.has_api_key ? L("API key (kosongkan untuk tetap)", "API key (leave empty to keep current)") : L("API key pencarian", "Search API key")} htmlFor="key">
                 <Input id="key" type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={status?.settings.has_api_key ? "••••••••" : L("masukkan API key", "enter API key")} />
               </Field>
+              <Field
+                label={status?.settings.urlhaus_has_key ? L("URLHaus Auth-Key (kosongkan untuk tetap)", "URLHaus Auth-Key (leave empty to keep current)") : L("URLHaus Auth-Key", "URLHaus Auth-Key")}
+                htmlFor="urlhaus-key"
+              >
+                <Input
+                  id="urlhaus-key"
+                  type="password"
+                  value={urlhausKey}
+                  onChange={(e) => setUrlhausKey(e.target.value)}
+                  placeholder={status?.settings.urlhaus_has_key ? "••••••••" : "abuse.ch Auth-Key"}
+                />
+              </Field>
+              <p className="mb-3 text-[11px] text-muted-foreground">
+                {L("Ambil Auth-Key dari akun abuse.ch, lalu simpan di sini.", "Get an Auth-Key from your abuse.ch account, then save it here.")}
+              </p>
               <Field label={L("Interval otomatis (menit, 0 = manual)", "Auto interval (minutes, 0 = manual)")} htmlFor="interval">
                 <Input id="interval" type="number" min={0} value={interval} onChange={(e) => setIntervalMin(Number(e.target.value))} />
               </Field>

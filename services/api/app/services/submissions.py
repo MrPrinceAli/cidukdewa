@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import sqlite3
 
-from ..db import audit, new_id, rows_to_dicts, row_to_dict, utcnow
+from ..db import audit, new_id, row_to_dict, rows_to_dicts, utcnow
 from ..security.url_normalize import NORMALIZATION_VERSION, validate_contest_url
 from .candidates import get_candidate, set_lifecycle
 from .review import latest_approval
@@ -33,6 +33,26 @@ def prepare_submission(
 
     key = verdict.normalized_key
     assert key is not None
+
+    # Already queued for this candidate (double click, or re-approved after a
+    # re-review): reuse the existing entry instead of creating a second one.
+    own = conn.execute(
+        "SELECT id, organizer_status FROM submissions WHERE candidate_id = ?"
+        " ORDER BY created_at DESC LIMIT 1",
+        (candidate_id,),
+    ).fetchone()
+    if own:
+        if cand["lifecycle_status"] != "SUBMITTED":
+            set_lifecycle(conn, candidate_id, "READY_TO_SUBMIT")
+            conn.commit()
+        return {
+            "status": "ready",
+            "already_queued": True,
+            "submission_id": own["id"],
+            "normalized_key": key,
+            "original_url": url,
+            "message": "Kandidat ini sudah ada di antrean submit.",
+        }
 
     # Internal duplicate check against the team's own submissions.
     existing = conn.execute(
@@ -114,7 +134,11 @@ def record_result(
         raise SubmissionError("Status organizer tidak valid")
 
     now = utcnow()
-    submitted_at = now if submitted and organizer_status != "NOT_SUBMITTED" else row["submitted_at"]
+    # submitted_at records when the entry first reached the organizer; later status
+    # updates (PENDING -> VALID) must not move it.
+    submitted_at = row["submitted_at"]
+    if submitted and organizer_status != "NOT_SUBMITTED" and not submitted_at:
+        submitted_at = now
     conn.execute(
         """UPDATE submissions SET organizer_status = ?, organizer_reference = ?,
            organizer_reason = ?, submitted_at = ?, last_status_checked_at = ? WHERE id = ?""",

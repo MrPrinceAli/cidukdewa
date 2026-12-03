@@ -7,7 +7,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 
 COPY pyproject.toml README.md ./
 COPY app ./app
-RUN pip install --no-cache-dir --upgrade pip && pip install --no-cache-dir -e "."
+RUN pip install --no-cache-dir --upgrade pip && pip install --no-cache-dir -e ".[inspect]" \
+    && python -m playwright install --with-deps chromium \
+    && rm -rf /var/lib/apt/lists/*
+
+# Screenshots for the Verify tab (headless Chromium, guarded per request).
+ENV ENABLE_PLAYWRIGHT=1
 
 EXPOSE 8000
 # Honor the platform-injected PORT (Railway/Render/Fly), defaulting to 8000 for Docker Compose.

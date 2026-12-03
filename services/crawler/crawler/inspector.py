@@ -56,6 +56,7 @@ def _screenshot(url: str, timeout_ms: int, max_bytes: int) -> str | None:
                 java_script_enabled=True,
             )
             page = context.new_page()
+            page.route("**/*", _guard_browser_request)
             page.goto(url, timeout=timeout_ms, wait_until="domcontentloaded")
             data = page.screenshot(full_page=False)
             context.close()
@@ -65,6 +66,18 @@ def _screenshot(url: str, timeout_ms: int, max_bytes: int) -> str | None:
             return base64.b64encode(data).decode("ascii")
     except Exception:
         return None
+
+
+def _guard_browser_request(route) -> None:
+    """Abort browser sub-requests/redirects to unsafe destinations and non-GET methods."""
+    request = route.request
+    if request.url.startswith(("data:", "blob:", "about:")):
+        route.continue_()
+        return
+    if request.method not in {"GET", "HEAD"} or not check_url_safe(request.url).safe:
+        route.abort()
+        return
+    route.continue_()
 
 
 def inspect(
@@ -95,7 +108,16 @@ def inspect(
                 if time.monotonic() - started > max_total_seconds:
                     raise TimeoutError("Batas total waktu navigasi terlampaui")
 
-                with client.stream("GET", current, follow_redirects=False) as resp:
+                # Pin the connection to the IP that passed the SSRF check (no second
+                # DNS lookup, so DNS rebinding cannot swap in a private address).
+                ip = sorted(verdict.resolved_ips, key=lambda a: ":" in a)[0]
+                target = httpx.URL(current)
+                host_ascii = target.raw_host.decode("ascii")
+                extensions = {"sni_hostname": host_ascii} if target.scheme == "https" else {}
+                with client.stream(
+                    "GET", target.copy_with(host=ip.strip("[]")), headers={"Host": host_ascii},
+                    extensions=extensions, follow_redirects=False,
+                ) as resp:
                     if resp.is_redirect and resp.headers.get("location"):
                         location = urljoin(current, resp.headers["location"])
                         redirect_chain.append({"from": current, "to": location, "status": resp.status_code})
@@ -115,7 +137,7 @@ def inspect(
                         "http_status": resp.status_code,
                         "content_type": resp.headers.get("content-type", ""),
                         "content": b"".join(chunks),
-                        "final_url": str(resp.url),
+                        "final_url": current,
                     }
                     break
 

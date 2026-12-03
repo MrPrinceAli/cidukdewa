@@ -97,6 +97,27 @@ export const api = {
       body: JSON.stringify(payload),
     }),
   discoveryRuns: () => request<{ runs: import("./types").DiscoveryRun[] }>("/api/v1/discovery/runs"),
+  verifyQueue: (params: { include_blocked?: boolean; include_unreachable?: boolean; min_score?: number; limit?: number }) => {
+    const search = new URLSearchParams();
+    if (params.include_blocked) search.set("include_blocked", "true");
+    if (params.include_unreachable) search.set("include_unreachable", "true");
+    if (params.min_score) search.set("min_score", String(params.min_score));
+    search.set("limit", String(params.limit ?? 150));
+    return request<import("./types").VerifyQueue>(`/api/v1/verify/queue?${search.toString()}`);
+  },
+  probeFromIndonesia: (id: string) =>
+    request<import("./types").VerifyItem>(`/api/v1/verify/${id}/probe-id`, { method: "POST" }),
+  verifyItem: (id: string) => request<import("./types").VerifyItem>(`/api/v1/verify/item/${id}`),
+  verifyDecision: (
+    id: string,
+    payload: { verdict: import("./types").Verdict; reason: string; category?: string; prepare: boolean },
+  ) =>
+    request<import("./types").VerifyDecisionResult>(`/api/v1/verify/${id}/decision`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  trustpositifRefresh: () =>
+    request<import("./types").TrustPositifInfo>("/api/v1/trustpositif/refresh", { method: "POST" }),
   aiSettings: () => request<AiSettings>("/api/v1/settings/ai"),
   saveAiSettings: (payload: {
     provider: string;

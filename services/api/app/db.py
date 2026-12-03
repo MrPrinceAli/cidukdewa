@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import sqlite3
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from .config import get_settings
@@ -80,7 +80,16 @@ CREATE TABLE IF NOT EXISTS candidates (
     last_seen_at TEXT NOT NULL,
     created_by TEXT,
     created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    signal_score INTEGER NOT NULL DEFAULT 0,
+    signal_category TEXT,
+    signal_hits TEXT NOT NULL DEFAULT '[]',
+    institution_compromise INTEGER NOT NULL DEFAULT 0,
+    trustpositif_status TEXT,
+    trustpositif_checked_at TEXT,
+    id_probe_status TEXT,
+    id_probe_detail TEXT,
+    id_probe_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS candidate_sources (
@@ -174,6 +183,7 @@ CREATE TABLE IF NOT EXISTS workspace_discovery_settings (
     search_provider TEXT NOT NULL DEFAULT 'serpapi',
     search_api_key_enc TEXT,
     search_engine_id TEXT,
+    urlhaus_api_key_enc TEXT,
     updated_at TEXT NOT NULL
 );
 
@@ -227,7 +237,7 @@ CREATE INDEX IF NOT EXISTS idx_audit_ws ON audit_events(workspace_id);
 
 def utcnow() -> str:
     """Return the current UTC time as an ISO-8601 string."""
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def new_id() -> str:
@@ -253,6 +263,25 @@ def _migrate(conn: sqlite3.Connection) -> None:
             conn.execute("ALTER TABLE discovery_runs ADD COLUMN trigger TEXT")
         if "stats" not in cols:
             conn.execute("ALTER TABLE discovery_runs ADD COLUMN stats TEXT NOT NULL DEFAULT '{}'")
+    ccols = {row[1] for row in conn.execute("PRAGMA table_info(candidates)").fetchall()}
+    if ccols:
+        for name, ddl in (
+            ("signal_score", "INTEGER NOT NULL DEFAULT 0"),
+            ("signal_category", "TEXT"),
+            ("signal_hits", "TEXT NOT NULL DEFAULT '[]'"),
+            ("institution_compromise", "INTEGER NOT NULL DEFAULT 0"),
+            ("trustpositif_status", "TEXT"),
+            ("trustpositif_checked_at", "TEXT"),
+            ("id_probe_status", "TEXT"),
+            ("id_probe_detail", "TEXT"),
+            ("id_probe_at", "TEXT"),
+        ):
+            if name not in ccols:
+                conn.execute(f"ALTER TABLE candidates ADD COLUMN {name} {ddl}")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_candidates_score ON candidates(signal_score)")
+    dcols = {row[1] for row in conn.execute("PRAGMA table_info(workspace_discovery_settings)").fetchall()}
+    if dcols and "urlhaus_api_key_enc" not in dcols:
+        conn.execute("ALTER TABLE workspace_discovery_settings ADD COLUMN urlhaus_api_key_enc TEXT")
 
 
 def init_db(db_path: Path | None = None) -> None:

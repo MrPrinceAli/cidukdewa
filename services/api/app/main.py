@@ -19,7 +19,6 @@ from fastapi.responses import (
     FileResponse,
     HTMLResponse,
     JSONResponse,
-    PlainTextResponse,
     RedirectResponse,
     Response,
     StreamingResponse,
@@ -31,19 +30,29 @@ from starlette.middleware.sessions import SessionMiddleware
 
 from . import auth
 from .config import get_settings
-from .db import connect, init_db, rows_to_dicts, row_to_dict
-from .schemas import AIAnalysis, CandidateCreate, ImportRequest, RecordResultRequest, ReviewRequest
+from .db import connect, init_db, rows_to_dicts
+from .schemas import (
+    CandidateCreate,
+    ImportRequest,
+    RecordResultRequest,
+    ReviewRequest,
+    VerifyDecisionRequest,
+)
 from .services import (
     ai,
     ai_settings,
+    ai_triage,
     dashboard,
     discovery,
     discovery_engine,
     discovery_settings,
     evidence,
+    id_probe,
     inspection,
     jobs,
     submissions,
+    trustpositif,
+    verify,
 )
 from .services.candidates import (
     IntakeError,
@@ -79,6 +88,7 @@ templates = Jinja2Templates(directory=str(APP_DIR / "templates"))
 def _startup() -> None:
     init_db()
     discovery_engine.start_scheduler()
+    trustpositif.start_refresher()
 
 
 def get_db():
@@ -485,10 +495,11 @@ def api_put_discovery_settings(request: Request, payload: dict, conn=Depends(get
         tlds=str(payload.get("tlds", "")),
         seed_urls=str(payload.get("seed_urls", "")),
         auto_inspect=bool(payload.get("auto_inspect", True)),
-        interval_minutes=int(payload.get("interval_minutes", 0) or 0),
+        interval_minutes=_int(payload.get("interval_minutes"), 0),
         search_provider=str(payload.get("search_provider", "serpapi")),
         search_engine_id=str(payload.get("search_engine_id", "")),
         api_key=str(payload.get("api_key")) if payload.get("api_key") else None,
+        urlhaus_api_key=str(payload.get("urlhaus_api_key")) if payload.get("urlhaus_api_key") else None,
     )
     cfg = discovery_settings.masked_status(conn, user["workspace_id"])
     return {"settings": cfg, "adapters": discovery_engine.adapter_status(cfg)}
@@ -499,7 +510,8 @@ def api_discovery_scan(request: Request, payload: dict, conn=Depends(get_db)):
     user = auth.require_api_user(request)
     keys = [
         "adapters", "queries", "tlds", "seed_urls", "search_provider",
-        "search_engine_id", "api_key", "max_items", "auto_inspect", "keywords",
+        "search_engine_id", "api_key", "urlhaus_api_key", "max_items",
+        "auto_inspect", "keywords",
     ]
     overrides = {k: payload.get(k) for k in keys if payload.get(k) is not None}
     return discovery_engine.run_scan(
@@ -523,15 +535,18 @@ def api_put_ai_settings(request: Request, payload: dict, conn=Depends(get_db)):
     enabled = bool(payload.get("enabled", True))
     if enabled and (not base_url or not model):
         raise HTTPException(status_code=422, detail="base_url dan model wajib diisi")
-    ai_settings.save_workspace_ai_settings(
-        conn,
-        user["workspace_id"],
-        provider=provider,
-        base_url=base_url,
-        model=model,
-        api_key=str(api_key) if api_key else None,
-        enabled=enabled,
-    )
+    try:
+        ai_settings.save_workspace_ai_settings(
+            conn,
+            user["workspace_id"],
+            provider=provider,
+            base_url=base_url,
+            model=model,
+            api_key=str(api_key) if api_key else None,
+            enabled=enabled,
+        )
+    except ai_settings.AISettingsError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     return ai_settings.masked_status(conn, user["workspace_id"])
 
 
@@ -581,7 +596,7 @@ def api_create_candidate(request: Request, body: CandidateCreate, conn=Depends(g
             conn, user["workspace_id"], user["user_id"], body.url, source_id=body.source_id, note=body.note
         )
     except IntakeError as exc:
-        raise HTTPException(status_code=422, detail=str(exc))
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     return {"candidate": cand}
 
 
@@ -629,17 +644,26 @@ def api_inspect(request: Request, candidate_id: str, conn=Depends(get_db)):
         result = inspection.inspect_candidate(conn, user["workspace_id"], candidate_id)
     except Exception as exc:  # noqa: BLE001
         jobs.mark_finished(conn, job_id, False, str(exc))
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
     jobs.mark_finished(conn, job_id, True)
     return {"job_id": job_id, **result}
 
 
 @api.post("/v1/candidates/{candidate_id}/analyze")
-def api_analyze(request: Request, candidate_id: str, conn=Depends(get_db)):
+def api_analyze(request: Request, candidate_id: str, wait: bool = False, conn=Depends(get_db)):
     user = auth.require_api_user(request)
     if not get_candidate(conn, user["workspace_id"], candidate_id):
         raise HTTPException(status_code=404, detail="Kandidat tidak ditemukan")
-    return ai.analyze_candidate(conn, user["workspace_id"], candidate_id)
+    if wait:
+        return ai.analyze_candidate(conn, user["workspace_id"], candidate_id)
+    if ai.get_provider(conn, user["workspace_id"]) is None:
+        return ai.analyze_candidate(conn, user["workspace_id"], candidate_id)  # returns "disabled"
+    if not ai_triage.request_analysis(user["workspace_id"], candidate_id):
+        raise HTTPException(status_code=503, detail="Antrean AI penuh, coba lagi sebentar")
+    return {
+        "status": "queued",
+        "message": "Analisis AI berjalan di latar (±30-60 detik). Muat ulang halaman untuk melihat hasilnya.",
+    }
 
 
 @api.post("/v1/candidates/{candidate_id}/review")
@@ -650,7 +674,7 @@ def api_review(request: Request, candidate_id: str, body: ReviewRequest, conn=De
             conn, user["workspace_id"], candidate_id, user["user_id"], body.decision, body.reason
         )
     except ReviewError as exc:
-        raise HTTPException(status_code=422, detail=str(exc))
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @api.post("/v1/candidates/{candidate_id}/prepare-submission")
@@ -661,7 +685,7 @@ def api_prepare(request: Request, candidate_id: str, conn=Depends(get_db)):
             conn, user["workspace_id"], candidate_id, user["user_id"]
         )
     except submissions.SubmissionError as exc:
-        raise HTTPException(status_code=422, detail=str(exc))
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     return result
 
 
@@ -682,7 +706,74 @@ def api_record_result(
             body.organizer_status, body.organizer_reference, body.organizer_reason, body.submitted,
         )
     except submissions.SubmissionError as exc:
-        raise HTTPException(status_code=422, detail=str(exc))
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@api.get("/v1/verify/queue")
+def api_verify_queue(
+    request: Request,
+    include_blocked: bool = False,
+    include_unreachable: bool = False,
+    min_score: int = 0,
+    limit: int = 100,
+    conn=Depends(get_db),
+):
+    user = auth.require_api_user(request)
+    data = verify.queue(
+        conn, user["workspace_id"], include_blocked=include_blocked,
+        include_unreachable=include_unreachable, min_score=max(0, min_score), limit=limit,
+    )
+    data["trustpositif"] = trustpositif.status()
+    return data
+
+
+@api.get("/v1/verify/item/{candidate_id}")
+def api_verify_item(request: Request, candidate_id: str, conn=Depends(get_db)):
+    user = auth.require_api_user(request)
+    found = verify.item(conn, user["workspace_id"], candidate_id)
+    if not found:
+        raise HTTPException(status_code=404, detail="Kandidat tidak ditemukan")
+    return found
+
+
+@api.post("/v1/verify/{candidate_id}/decision")
+def api_verify_decision(
+    request: Request, candidate_id: str, body: VerifyDecisionRequest, conn=Depends(get_db)
+):
+    user = auth.require_api_user(request)
+    try:
+        return verify.decide(
+            conn, user["workspace_id"], candidate_id, user["user_id"],
+            verdict=body.verdict, reason=body.reason, category=body.category, prepare=body.prepare,
+        )
+    except (verify.VerifyError, ReviewError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@api.post("/v1/verify/{candidate_id}/probe-id")
+def api_verify_probe_id(request: Request, candidate_id: str, conn=Depends(get_db)):
+    user = auth.require_api_user(request)
+    try:
+        id_probe.probe_candidate(conn, user["workspace_id"], candidate_id)
+    except id_probe.ProbeError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    return verify.item(conn, user["workspace_id"], candidate_id)
+
+
+@api.get("/v1/trustpositif/status")
+def api_trustpositif_status(request: Request):
+    auth.require_api_user(request)
+    return trustpositif.status()
+
+
+@api.post("/v1/trustpositif/refresh")
+def api_trustpositif_refresh(request: Request):
+    auth.require_api_user(request)
+    import threading
+
+    if not trustpositif.status()["building"]:
+        threading.Thread(target=trustpositif.build, daemon=True, name="trustpositif-manual").start()
+    return {"started": True, **trustpositif.status()}
 
 
 @api.get("/v1/export/candidates.csv")
@@ -727,6 +818,13 @@ def api_export_evidence(request: Request, candidate_id: str, conn=Depends(get_db
 
 
 # --- helpers ---------------------------------------------------------------
+
+
+def _int(value, default: int) -> int:
+    try:
+        return int(value or default)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=422, detail="Nilai angka tidak valid") from None
 
 
 def _q(value: str) -> str:

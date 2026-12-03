@@ -10,6 +10,7 @@ import {
   Send,
   Settings2,
   LogOut,
+  ScanEye,
 } from "lucide-react";
 import { api } from "@/lib/api";
 import type { User } from "@/lib/types";
@@ -21,6 +22,7 @@ import { BrandMark } from "@/components/brand";
 const NAV = [
   { href: "/dashboard", id: "Dashboard", en: "Dashboard", icon: LayoutDashboard },
   { href: "/discovery", id: "Discovery Engine", en: "Discovery Engine", icon: Radar },
+  { href: "/verify", id: "Verifikasi", en: "Verify", icon: ScanEye },
   { href: "/candidates", id: "Candidate Explorer", en: "Candidate Explorer", icon: ListChecks },
   { href: "/review", id: "Review Workspace", en: "Review Workspace", icon: Scale },
   { href: "/submissions", id: "Submission Queue", en: "Submission Queue", icon: Send },
@@ -45,8 +47,8 @@ export function AppShell({ user, children }: { user: User; children: React.React
     <div className="flex min-h-screen">
       <aside className="sticky top-0 hidden h-screen w-60 flex-none flex-col border-r border-foreground/15 bg-background p-4 md:flex">
         <Link href="/" className="mb-7 flex items-center gap-2.5 px-1">
-          <span className="grid h-8 w-8 place-items-center bg-foreground text-background">
-            <BrandMark className="h-5 w-5" />
+          <span className="grid h-8 w-8 place-items-center">
+            <BrandMark className="h-full w-full" />
           </span>
           <span className="leading-tight">
             <span className="block font-display text-base font-bold tracking-tight">CidukDewa</span>

@@ -99,3 +99,10 @@ class RecordResultRequest(BaseModel):
     organizer_reference: str | None = Field(default=None, max_length=500)
     organizer_reason: str | None = Field(default=None, max_length=2000)
     submitted: bool = True
+
+
+class VerifyDecisionRequest(BaseModel):
+    verdict: str = Field(pattern="^(illegal|not_illegal|unsure)$")
+    reason: str = Field(min_length=3, max_length=4000)
+    category: str | None = Field(default=None, max_length=64)
+    prepare: bool = False

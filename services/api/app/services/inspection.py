@@ -12,7 +12,7 @@ from __future__ import annotations
 import base64
 import json
 import sqlite3
-import time
+import threading
 from urllib.parse import urljoin, urlsplit
 
 import httpx
@@ -20,18 +20,21 @@ from bs4 import BeautifulSoup
 
 from ..config import get_settings
 from ..db import audit, new_id, utcnow
+from ..security.safe_fetch import safe_get
 from ..security.ssrf import SsrfBlockedError, check_url_safe
-from .candidates import get_candidate, set_lifecycle
+from . import ai_triage
+from .candidates import advance_lifecycle, get_candidate, update_signals
 from .evidence import store_bytes
+from .links import script_urls
 
 INSPECTOR_VERSION = "inspector-v1"
 USER_AGENT = "CidukDewaInspector/0.1 (+https://cidukdewa.local; passive public-page observation)"
 MAX_EXCERPT_CHARS = 4000
 
 
-def _extract_content(content: bytes, content_type: str) -> dict:
+def _extract_content(content: bytes, content_type: str, base_url: str | None = None) -> dict:
     """Parse HTML into bounded metadata. Never executes scripts."""
-    result = {"title": None, "meta_description": None, "text_excerpt": None, "links": []}
+    result = {"title": None, "meta_description": None, "text_excerpt": None, "links": [], "link_items": []}
     if "html" not in (content_type or "").lower():
         return result
     try:
@@ -45,15 +48,26 @@ def _extract_content(content: bytes, content_type: str) -> dict:
     if meta and meta.get("content"):
         result["meta_description"] = meta["content"].strip()[:1000]
 
+    # Redirect targets hidden in scripts/attributes (location.href=..., window.open(...)).
+    raw_html = content.decode("utf-8", errors="ignore") if isinstance(content, bytes) else str(content)
+    for url in script_urls(raw_html):
+        result["link_items"].append({"url": url[:500], "text": "script"})
+
     for tag in soup(["script", "style", "noscript", "template"]):
         tag.decompose()
     text = " ".join(soup.get_text(" ", strip=True).split())
     result["text_excerpt"] = text[:MAX_EXCERPT_CHARS]
 
-    for a in soup.find_all("a", href=True)[:100]:
+    for a in soup.find_all("a", href=True)[:300]:
         href = a["href"].strip()
-        if href.startswith(("http://", "https://", "/")):
+        if not href.startswith(("http://", "https://", "/")):
+            continue
+        if len(result["links"]) < 100:
             result["links"].append(href[:500])
+        absolute = urljoin(base_url, href) if base_url else href
+        if absolute.startswith(("http://", "https://")):
+            text = " ".join(a.get_text(" ", strip=True).split())[:120]
+            result["link_items"].append({"url": absolute[:500], "text": text})
     return result
 
 
@@ -94,7 +108,7 @@ def inspect_candidate(conn: sqlite3.Connection, workspace_id: str, candidate_id:
     if not cand:
         raise ValueError("Kandidat tidak ditemukan")
 
-    set_lifecycle(conn, candidate_id, "QUEUED_FOR_INSPECTION")
+    advance_lifecycle(conn, candidate_id, "QUEUED_FOR_INSPECTION")
     conn.commit()
 
     # Delegate to the isolated Playwright crawler when configured.
@@ -104,54 +118,27 @@ def inspect_candidate(conn: sqlite3.Connection, workspace_id: str, candidate_id:
     url = cand["original_url"]
     redirect_chain: list[dict] = []
     dns_summary: dict = {}
-    started = time.monotonic()
-    current = url
 
     try:
         headers = {"User-Agent": USER_AGENT, "Accept": "text/html,application/xhtml+xml"}
         with httpx.Client(timeout=settings.inspection_timeout, headers=headers) as client:
-            response = None
-            for _hop in range(settings.max_redirects + 1):
-                verdict = check_url_safe(current)
-                dns_summary[str(urlsplit(current).hostname)] = list(verdict.resolved_ips)
-                if not verdict.safe:
-                    raise SsrfBlockedError(verdict.reason or "Target tidak aman")
+            fetched = safe_get(
+                url,
+                client=client,
+                max_redirects=settings.max_redirects,
+                max_bytes=settings.max_html_bytes,
+                deadline_seconds=settings.max_total_nav_seconds,
+                redirect_chain=redirect_chain,
+                dns_summary=dns_summary,
+            )
+        response = {
+            "status": fetched.status,
+            "content_type": fetched.content_type,
+            "content": fetched.content,
+            "final_url": fetched.final_url,
+        }
 
-                if time.monotonic() - started > settings.max_total_nav_seconds:
-                    raise TimeoutError("Batas total waktu navigasi terlampaui")
-
-                with client.stream("GET", current, follow_redirects=False) as resp:
-                    if resp.is_redirect and resp.headers.get("location"):
-                        location = urljoin(current, resp.headers["location"])
-                        redirect_chain.append(
-                            {"from": current, "to": location, "status": resp.status_code}
-                        )
-                        if len(redirect_chain) > settings.max_redirects:
-                            raise SsrfBlockedError("Batas redirect terlampaui")
-                        current = location
-                        continue
-
-                    chunks: list[bytes] = []
-                    total = 0
-                    for chunk in resp.iter_bytes():
-                        total += len(chunk)
-                        if total > settings.max_html_bytes:
-                            chunks.append(chunk[: max(0, settings.max_html_bytes - (total - len(chunk)))])
-                            break
-                        chunks.append(chunk)
-                    content = b"".join(chunks)
-                    response = {
-                        "status": resp.status_code,
-                        "content_type": resp.headers.get("content-type", ""),
-                        "content": content,
-                        "final_url": str(resp.url),
-                    }
-                    break
-
-        if response is None:
-            raise httpx.HTTPError("Tidak ada respons")
-
-        parsed = _extract_content(response["content"], response["content_type"])
+        parsed = _extract_content(response["content"], response["content_type"], response["final_url"])
         snippet = (parsed["text_excerpt"] or "")[:200].strip()
         obs_id = _store_observation(
             conn,
@@ -187,18 +174,30 @@ def inspect_candidate(conn: sqlite3.Connection, workspace_id: str, candidate_id:
             json.dumps(meta_blob, ensure_ascii=False).encode("utf-8"), "application/json",
             description="Page metadata", observation_id=obs_id, suffix=".json",
         )
+        scored = update_signals(
+            conn, candidate_id, parsed["title"], parsed["meta_description"], parsed["text_excerpt"],
+            response["final_url"],
+        )
+        advance_lifecycle(conn, candidate_id, "INSPECTED")
+        audit(conn, workspace_id, None, "candidate", candidate_id, "inspected", {"status": response["status"]})
+        # Commit before the (optional, slow) screenshot so the SQLite write lock is
+        # not held while a browser loads the page.
+        conn.commit()
 
         screenshot = _maybe_screenshot(settings, candidate_id, response["final_url"])
         if screenshot:
             store_bytes(
-                conn, candidate_id, "screenshot", screenshot, "image/png",
-                description="Page screenshot", observation_id=obs_id, suffix=".png",
+                conn, candidate_id, "screenshot", screenshot, "image/jpeg",
+                description="Page screenshot", observation_id=obs_id, suffix=".jpg",
             )
+            conn.commit()
 
-        set_lifecycle(conn, candidate_id, "INSPECTED")
-        audit(conn, workspace_id, None, "candidate", candidate_id, "inspected", {"status": response["status"]})
-        conn.commit()
-        return {"status": "ok", "observation_id": obs_id, "http_status": response["status"], "snippet": snippet}
+        _snowball(conn, workspace_id, candidate_id, cand["hostname"], parsed["link_items"], scored)
+        ai_triage.enqueue(workspace_id, candidate_id, int(scored.get("score", 0)))
+        return {
+            "status": "ok", "observation_id": obs_id, "http_status": response["status"],
+            "snippet": snippet, "signal_score": scored.get("score", 0),
+        }
 
     except SsrfBlockedError as exc:
         obs_id = _store_observation(
@@ -206,22 +205,42 @@ def inspect_candidate(conn: sqlite3.Connection, workspace_id: str, candidate_id:
             content_type=None, title=None, meta_description=None, text_excerpt=None,
             redirect_chain=redirect_chain, dns_summary=dns_summary, inspection_status="UNSAFE",
         )
-        set_lifecycle(conn, candidate_id, "UNSAFE_TO_INSPECT")
+        advance_lifecycle(conn, candidate_id, "UNSAFE_TO_INSPECT")
         audit(conn, workspace_id, None, "candidate", candidate_id, "inspection_blocked", {"reason": exc.reason})
         conn.commit()
         return {"status": "blocked", "reason": exc.reason, "observation_id": obs_id}
 
     except Exception as exc:  # noqa: BLE001 - record and surface any failure
         obs_id = _store_observation(
-            conn, candidate_id, observed_url=url, final_url=current if redirect_chain else None,
+            conn, candidate_id, observed_url=url,
+            final_url=redirect_chain[-1]["to"] if redirect_chain else None,
             http_status=None, content_type=None, title=None, meta_description=None,
             text_excerpt=None, redirect_chain=redirect_chain, dns_summary=dns_summary,
             inspection_status="UNREACHABLE",
         )
-        set_lifecycle(conn, candidate_id, "UNREACHABLE")
+        advance_lifecycle(conn, candidate_id, "UNREACHABLE")
         audit(conn, workspace_id, None, "candidate", candidate_id, "inspection_failed", {"error": str(exc)})
         conn.commit()
         return {"status": "unreachable", "reason": str(exc), "observation_id": obs_id}
+
+
+def _snowball(
+    conn: sqlite3.Connection,
+    workspace_id: str,
+    candidate_id: str,
+    hostname: str,
+    link_items: list[dict],
+    scored: dict,
+) -> int:
+    """Gambling/scam pages link to their mirrors and partner sites. Queue those as
+    new candidates (not inspected automatically, so the crawl stays one hop deep
+    per inspection and the analyst stays in control)."""
+    from .discovery_engine import snowball_links
+
+    try:
+        return snowball_links(conn, workspace_id, candidate_id, hostname, link_items, scored)
+    except Exception:  # noqa: BLE001 - expansion is best-effort
+        return 0
 
 
 def _inspect_via_crawler(
@@ -243,7 +262,7 @@ def _inspect_via_crawler(
             content_type=None, title=None, meta_description=None, text_excerpt=None,
             redirect_chain=[], dns_summary={}, inspection_status="UNREACHABLE",
         )
-        set_lifecycle(conn, candidate_id, "UNREACHABLE")
+        advance_lifecycle(conn, candidate_id, "UNREACHABLE")
         conn.commit()
         return {"status": "unreachable", "reason": f"Crawler tidak dapat dihubungi: {exc}", "observation_id": obs_id}
 
@@ -275,7 +294,7 @@ def _inspect_via_crawler(
         "final_url": data.get("final_url"),
         "http_status": data.get("http_status"),
         "content_type": data.get("content_type"),
-        "links": data.get("links", [])[:50],
+        "links": (data.get("links") or [])[:50],
     }
     store_bytes(
         conn, candidate_id, "metadata", json.dumps(meta_blob, ensure_ascii=False).encode("utf-8"),
@@ -292,39 +311,88 @@ def _inspect_via_crawler(
             pass
 
     if status == "ok":
-        set_lifecycle(conn, candidate_id, "INSPECTED")
+        scored = update_signals(
+            conn, candidate_id, data.get("page_title"), data.get("meta_description"),
+            excerpt, data.get("final_url"),
+        )
+        advance_lifecycle(conn, candidate_id, "INSPECTED")
+        ai_triage.enqueue(workspace_id, candidate_id, int(scored.get("score", 0)))
     elif status == "blocked":
-        set_lifecycle(conn, candidate_id, "UNSAFE_TO_INSPECT")
+        advance_lifecycle(conn, candidate_id, "UNSAFE_TO_INSPECT")
     else:
-        set_lifecycle(conn, candidate_id, "UNREACHABLE")
+        advance_lifecycle(conn, candidate_id, "UNREACHABLE")
     audit(conn, workspace_id, None, "candidate", candidate_id, "inspected_crawler", {"status": status})
     conn.commit()
     return {"status": status, "reason": data.get("reason"), "observation_id": obs_id}
 
 
+# Headless browsers are memory hungry; never run more than two at once.
+_SCREENSHOT_SLOTS = threading.BoundedSemaphore(2)
+
+
 def _maybe_screenshot(settings, candidate_id: str, url: str) -> bytes | None:
-    """Optional Playwright screenshot. Disabled unless ENABLE_PLAYWRIGHT=1."""
+    """Optional Playwright screenshot (JPEG). Disabled unless ENABLE_PLAYWRIGHT=1."""
     if not settings.enable_playwright:
         return None
     try:
         from playwright.sync_api import sync_playwright
     except Exception:
         return None
+    if not _SCREENSHOT_SLOTS.acquire(timeout=60):
+        return None
     try:
         with sync_playwright() as p:
-            browser = p.chromium.launch(headless=True)
-            context = browser.new_context(
-                viewport={"width": 1200, "height": 800},
-                java_script_enabled=True,
-                accept_downloads=False,
-            )
-            page = context.new_page()
-            page.goto(url, timeout=int(settings.inspection_timeout * 1000), wait_until="domcontentloaded")
-            data = page.screenshot(full_page=False)
-            context.close()
-            browser.close()
-            if len(data) > settings.max_screenshot_bytes:
-                return None
-            return data
+            browser = p.chromium.launch(headless=True, args=["--disable-dev-shm-usage"])
+            try:
+                context = browser.new_context(
+                    viewport={"width": 1280, "height": 860},
+                    java_script_enabled=True,
+                    accept_downloads=False,
+                    locale="id-ID",
+                    user_agent=(
+                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                        "(KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+                    ),
+                )
+                page = context.new_page()
+                page.route("**/*", _make_browser_guard())
+                page.goto(url, timeout=int(settings.inspection_timeout * 1000), wait_until="domcontentloaded")
+                page.wait_for_timeout(2500)  # let banners/sliders render
+                data = page.screenshot(full_page=False, type="jpeg", quality=70)
+            finally:
+                browser.close()
+        if len(data) > settings.max_screenshot_bytes:
+            return None
+        return data
     except Exception:
         return None
+    finally:
+        _SCREENSHOT_SLOTS.release()
+
+
+def _make_browser_guard():
+    """Route handler: abort unsafe destinations, non-GET methods, and heavy media."""
+    verdicts: dict[str, bool] = {}
+
+    def guard(route) -> None:
+        request = route.request
+        url = request.url
+        if url.startswith(("data:", "blob:", "about:")):
+            route.continue_()
+            return
+        if request.method not in {"GET", "HEAD"} or request.resource_type in {"media", "font", "websocket"}:
+            route.abort()
+            return
+        try:
+            key = urlsplit(url).netloc.lower()
+        except ValueError:
+            route.abort()
+            return
+        if key not in verdicts:
+            verdicts[key] = check_url_safe(url).safe
+        if verdicts[key]:
+            route.continue_()
+        else:
+            route.abort()
+
+    return guard

@@ -37,6 +37,10 @@ def record_review(
     cand = get_candidate(conn, workspace_id, candidate_id)
     if not cand:
         raise ReviewError("Kandidat tidak ditemukan")
+    if cand["lifecycle_status"] == "SUBMITTED":
+        raise ReviewError(
+            "Kandidat sudah disubmit ke panitia. Catat perubahan lewat hasil organizer di halaman Submissions."
+        )
 
     decision_id = new_id()
     conn.execute(

@@ -6,6 +6,7 @@ when ``WORKER_SHARED_SECRET`` is configured.
 """
 from __future__ import annotations
 
+import hmac
 import os
 
 from fastapi import FastAPI, Header, HTTPException
@@ -32,7 +33,7 @@ def health() -> dict:
 def inspect_endpoint(
     body: InspectRequest, x_worker_secret: str | None = Header(default=None)
 ) -> dict:
-    if SHARED_SECRET and x_worker_secret != SHARED_SECRET:
+    if SHARED_SECRET and not hmac.compare_digest(x_worker_secret or "", SHARED_SECRET):
         raise HTTPException(status_code=401, detail="Worker secret tidak valid")
     return inspect(
         body.url,

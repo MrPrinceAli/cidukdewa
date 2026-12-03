@@ -144,6 +144,7 @@ export interface DiscoverySettings {
   search_engine_id: string;
   has_api_key: boolean;
   api_key_masked: string;
+  urlhaus_has_key: boolean;
   source: "workspace" | "environment";
 }
 
@@ -211,4 +212,60 @@ export interface User {
   workspace_id: string;
   email: string;
   role: string;
+}
+
+export type TrustPositifStatus = "blocked" | "not_listed" | null;
+
+export interface VerifyItem {
+  id: string;
+  original_url: string;
+  hostname: string;
+  lifecycle_status: string;
+  category: string | null;
+  signal_score: number;
+  signal_category: string | null;
+  signal_hits: string[];
+  institution_compromise: boolean;
+  trustpositif_status: TrustPositifStatus;
+  source_name: string | null;
+  source_note: string | null;
+  created_at: string;
+  observation: {
+    final_url: string | null;
+    http_status: number | null;
+    page_title: string | null;
+    meta_description: string | null;
+    snippet: string;
+    inspection_status: string;
+    observed_at: string;
+    redirects: number;
+  } | null;
+  screenshot_evidence_id: string | null;
+  ai: { category: string | null; triage_label: string | null; confidence: number | null } | null;
+  id_probe: {
+    status: "reachable" | "unreachable" | "error_page" | "pending";
+    nodes: Record<string, { ok: boolean | null; http_status?: string | null; message?: string | null }>;
+    checked_at: string | null;
+  } | null;
+}
+
+export interface TrustPositifInfo {
+  ready: boolean;
+  building: boolean;
+  domains: number | null;
+  updated_at: string | null;
+  source_last_modified: string | null;
+}
+
+export interface VerifyQueue {
+  items: VerifyItem[];
+  counts: { pending: number; all_unreviewed: number; blocked_hidden: number; reviewed: number };
+  trustpositif: TrustPositifInfo;
+}
+
+export type Verdict = "illegal" | "not_illegal" | "unsure";
+
+export interface VerifyDecisionResult {
+  review: { id: string; decision: string; lifecycle_status: string };
+  submission: { status: string; normalized_key?: string; message?: string; already_queued?: boolean } | null;
 }

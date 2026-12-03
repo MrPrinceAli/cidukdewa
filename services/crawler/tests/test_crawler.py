@@ -45,3 +45,23 @@ def test_extract_content_bounded():
 def test_public_hostname_context_safe():
     verdict = check_url_safe("https://example.com/", resolver=lambda h: ["93.184.216.34"])
     assert verdict.safe is True
+
+
+def test_crawler_pins_connection_to_checked_ip(monkeypatch):
+    import httpx
+
+    import crawler.inspector as inspector
+
+    seen = {}
+
+    def handler(request):
+        seen["host"], seen["header"] = request.url.host, request.headers["host"]
+        return httpx.Response(200, headers={"content-type": "text/html"}, content=b"<title>ok</title>")
+
+    real_client = httpx.Client
+    monkeypatch.setattr(
+        inspector.httpx, "Client", lambda **kw: real_client(transport=httpx.MockTransport(handler), **kw)
+    )
+    result = inspect("https://situs.example/", resolver=lambda host: ["93.184.216.34"])
+    assert result["status"] == "ok" and result["final_url"] == "https://situs.example/"
+    assert seen == {"host": "93.184.216.34", "header": "situs.example"}

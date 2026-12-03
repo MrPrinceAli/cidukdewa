@@ -1,0 +1,7 @@
+# CLI deploys must never ship local env files or build output.
+.env
+.env.*
+!.env.local.example
+node_modules
+.next
+.next-*

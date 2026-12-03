@@ -66,3 +66,32 @@ def test_runs_are_listed(ctx, monkeypatch):
     engine.run_scan(conn, ws_id, uid, {"adapters": ["urlhaus"], "auto_inspect": False}, trigger="test")
     runs = engine.list_runs(conn, ws_id)
     assert runs and runs[0]["trigger"] == "test"
+
+
+def test_urlhaus_key_is_stored_encrypted(ctx):
+    from app.services.discovery_settings import (
+        get_discovery_settings,
+        masked_status,
+        save_discovery_settings,
+    )
+
+    conn, ws_id, _uid = ctx
+    save_discovery_settings(
+        conn, ws_id,
+        enabled=True,
+        adapters=["urlhaus"],
+        queries="slot",
+        tlds=".id",
+        seed_urls="",
+        auto_inspect=True,
+        interval_minutes=0,
+        search_provider="serpapi",
+        search_engine_id="",
+        api_key=None,
+        urlhaus_api_key="rh-test-key",
+    )
+    cfg = get_discovery_settings(conn, ws_id)
+    assert cfg["urlhaus_api_key"] == "rh-test-key"
+    masked = masked_status(conn, ws_id)
+    assert masked["urlhaus_has_key"] is True
+    assert "urlhaus_api_key" not in masked
