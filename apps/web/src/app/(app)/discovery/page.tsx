@@ -16,15 +16,6 @@ const SCOPES = [
   { key: "all" as const, icon: Globe2, id: "Semua situs", en: "All sites", idNote: "Domain ilegal di mana saja, sesuai kategori", enNote: "Illegal domains anywhere, by category" },
   { key: "gov" as const, icon: Building2, id: "Situs pemerintah & kampus", en: "Government & campus sites", idNote: ".go.id, .ac.id, .sch.id, .desa.id yang disusupi", enNote: "Hijacked .go.id, .ac.id, .sch.id, .desa.id" },
 ];
-const CATEGORIES = [
-  { key: "judol", id: "Judi online", en: "Online gambling" },
-  { key: "pinjol", id: "Pinjol ilegal", en: "Illegal lending" },
-  { key: "scam", id: "Phishing & penipuan", en: "Phishing & scams" },
-  { key: "investasi", id: "Investasi ilegal", en: "Illegal investment" },
-  { key: "lowongan", id: "Lowongan palsu", en: "Fake jobs" },
-  { key: "obat", id: "Obat ilegal", en: "Illegal drugs" },
-];
-const ALL_CATS = CATEGORIES.map((c) => c.key);
 const PRESETS = [10, 20, 50, 100];
 const CAT_LABEL: Record<string, string> = {
   ONLINE_GAMBLING: "Judol", ILLEGAL_FINANCIAL_SERVICE_SUSPECTED: "Pinjol", PHISHING: "Phishing", DIGITAL_SCAM: "Scam",
@@ -35,7 +26,7 @@ export default function DiscoveryPage() {
   const { t } = useLang();
   const L = (id: string, en: string) => t(id, en);
   const [scope, setScope] = useState<"all" | "gov">("all");
-  const [cats, setCats] = useState<string[]>(["judol"]);
+  const cats = ["judol"]; // fokus lomba: judi online saja
   const [target, setTarget] = useState(20);
   const [job, setJob] = useState<HuntJob | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -66,10 +57,6 @@ export default function DiscoveryPage() {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
   }, [job?.log.length]);
 
-  const toggleCat = (key: string) =>
-    setCats((cur) => (cur.includes(key) ? cur.filter((c) => c !== key) : [...cur, key]));
-  const allOn = ALL_CATS.every((k) => cats.includes(k));
-  const toggleAll = () => setCats(allOn ? [] : ALL_CATS);
 
   const start = async () => {
     setError(null);
@@ -102,8 +89,8 @@ export default function DiscoveryPage() {
         <h1 className="font-display text-2xl font-semibold">{L("1. Discovery", "1. Discovery")}</h1>
         <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
           {L(
-            "Pilih mau berburu apa dan berapa banyak, lalu klik Mulai. Situs yang lolos cek otomatis langsung masuk Daftar dan antre di Verify.",
-            "Pick what to hunt and how many, then press Start. Sites that pass the automatic check go straight to All links and wait in Verify.",
+            "Berburu situs judi online. Pilih di mana dan berapa banyak, lalu klik Mulai. Situs yang lolos cek otomatis langsung masuk Daftar dan antre di Verify.",
+            "Hunt online gambling sites. Pick where and how many, then press Start. Sites that pass the automatic check go straight to All links and wait in Verify.",
           )}
         </p>
       </div>
@@ -128,20 +115,6 @@ export default function DiscoveryPage() {
         </section>
 
         <section>
-          <p className="mb-2 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{L("Kategori (boleh lebih dari satu)", "Categories (pick one or more)")}</p>
-          <div className="flex flex-wrap gap-2">
-            <button disabled={running} onClick={toggleAll} className={`${choice(allOn)} py-2 text-sm font-medium`}>
-              {L("Semua kategori", "All categories")}
-            </button>
-            {CATEGORIES.map((c) => (
-              <button key={c.key} disabled={running} onClick={() => toggleCat(c.key)} className={`${choice(cats.includes(c.key))} py-2 text-sm`}>
-                {L(c.id, c.en)}
-              </button>
-            ))}
-          </div>
-        </section>
-
-        <section>
           <p className="mb-2 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{L("Jumlah situs valid yang dicari", "How many valid sites to find")}</p>
           <div className="flex flex-wrap items-center gap-2">
             {PRESETS.map((n) => (
@@ -156,15 +129,14 @@ export default function DiscoveryPage() {
 
         <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
           {!running ? (
-            <Button variant="primary" size="lg" onClick={start} disabled={busy || cats.length === 0}>
-              <Play className="h-4 w-4" />{L("Mulai berburu", "Start hunting")}
+            <Button variant="primary" size="lg" onClick={start} disabled={busy}>
+              <Play className="h-4 w-4" />{L("Mulai berburu judol", "Start hunting")}
             </Button>
           ) : (
             <Button variant="danger" size="lg" onClick={stop} disabled={busy || job?.state === "stopping"}>
               <Square className="h-4 w-4" />{job?.state === "stopping" ? L("Menghentikan...", "Stopping...") : L("Hentikan", "Stop")}
             </Button>
           )}
-          {cats.length === 0 && <span className="text-xs text-danger">{L("Pilih minimal satu kategori.", "Pick at least one category.")}</span>}
           {error && <span className="text-xs text-danger">{error}</span>}
         </div>
       </CardContent></Card>

@@ -12,6 +12,8 @@ import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { useLang } from "@/lib/i18n";
 import { DiscoveryConfig } from "@/components/discovery-config";
 
+const NETRA = { base_url: "https://api.netra.sh/v1", model: "deepseek/deepseek-v4.1-flash:uncensored" };
+
 export default function SettingsPage() {
   const { t } = useLang();
   const L = (id: string, en: string) => t(id, en);
@@ -88,6 +90,21 @@ export default function SettingsPage() {
             {ai && <Badge variant={ai.enabled && ai.has_api_key ? "green" : "amber"}>{ai.enabled && ai.has_api_key ? "enabled" : "disabled"}</Badge>}
           </CardHeader>
           <CardContent>
+            <div className="mb-3 border border-info/40 bg-info/5 p-3 text-[11px] text-muted-foreground">
+              {L(
+                "Hackathon 303 mewajibkan AI Netra (DeepSeek Uncensored). Pakai model lain atau tanpa jejak pemakaian = diskualifikasi. Klik preset lalu tempel API key dari halaman tim.",
+                "Hackathon 303 requires Netra AI (DeepSeek Uncensored). Any other model, or no usage trace, means disqualification. Click the preset, then paste the API key from your team page.",
+              )}
+              <div className="mt-2">
+                <button
+                  type="button"
+                  onClick={() => { setProvider("netra"); setBaseUrl(NETRA.base_url); setModel(NETRA.model); setEnabled(true); }}
+                  className="rounded border border-info/50 px-2 py-1 font-medium text-info hover:bg-info/10"
+                >
+                  {L("Pakai preset Netra", "Use Netra preset")}
+                </button>
+              </div>
+            </div>
             <form onSubmit={save}>
               <Field label={L("Label provider", "Provider label")} htmlFor="provider">
                 <Input id="provider" value={provider} onChange={(e) => setProvider(e.target.value)} placeholder="openai-compatible" />

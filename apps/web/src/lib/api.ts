@@ -123,6 +123,8 @@ export const api = {
     request<import("./types").HuntJob>("/api/v1/discovery/hunt", { method: "POST", body: JSON.stringify(payload) }),
   huntJobStatus: () => request<{ job: import("./types").HuntJob | null }>("/api/v1/discovery/hunt"),
   huntJobStop: () => request<{ job: import("./types").HuntJob | null }>("/api/v1/discovery/hunt/stop", { method: "POST" }),
+  huntClusters: (limit = 100) =>
+    request<import("./types").ClusterList>(`/api/v1/hunt/clusters?limit=${limit}`),
   huntPulse: () =>
     request<{ new_valid: number; latest: string | null; contest_interval: number }>("/api/v1/hunt/pulse"),
   huntReady: (includeBlocked = false) =>

@@ -316,7 +316,13 @@ def test_ready_api_roundtrip(ctx, monkeypatch):
     assert client.post("/api/v1/hunt/approve", json={"candidate_ids": ids, "reason": "cek manual"}).json()["queued"] == 3
     batch = client.get("/api/v1/hunt/ready").json()["batches"][0]
     assert client.post("/api/v1/hunt/mark-sent", json={"submission_ids": batch["submission_ids"]}).json()["marked"] == 3
-    assert client.get("/api/v1/hunt/clusters").json()["clusters"][0]["size"] == 3
+    cluster0 = client.get("/api/v1/hunt/clusters").json()["clusters"][0]
+    assert cluster0["size"] == 3
+    # scoring is attached, public-evidence only, capped at 20, never DEEP_*
+    sc = cluster0["scoring"]
+    assert 0 < sc["points"] <= 20
+    assert sc["items"], "cluster should carry estimated evidence items"
+    assert not any(it["code"].startswith("DEEP") for it in sc["items"])
 
 
 def test_ai_usage_is_reported(ctx):

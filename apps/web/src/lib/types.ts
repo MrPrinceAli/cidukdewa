@@ -343,3 +343,52 @@ export interface HuntJob {
   log: string[];
   reason: string | null;
 }
+
+export interface ScoreItem {
+  code: string;
+  points: number;
+  note: string;
+  scope: "cluster" | "domain";
+  domain?: string;
+}
+
+export interface ClusterMember {
+  id: string;
+  domain: string;
+  hostname: string;
+  original_url: string | null;
+  validity: string | null;
+  validity_reason: string | null;
+  signal_score: number | null;
+  trustpositif_status: string | null;
+}
+
+export interface ClusterSignal {
+  class: string;
+  kind: string;
+  value: string;
+  domains: string[];
+}
+
+export interface Cluster {
+  id: string;
+  size: number;
+  verified: string[];
+  domains: ClusterMember[];
+  signals: ClusterSignal[];
+  classes: string[];
+  handbook_classes: string[];
+  independent_classes: number;
+  scoring: {
+    items: ScoreItem[];
+    points: number;
+    points_raw: number;
+    capped: boolean;
+    per_domain: Record<string, ScoreItem[]>;
+  };
+}
+
+export interface ClusterList {
+  clusters: Cluster[];
+  total: number;
+}

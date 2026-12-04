@@ -950,8 +950,14 @@ def api_hunt_mark_sent(request: Request, payload: dict, conn=Depends(get_db)):
 @api.get("/v1/hunt/clusters")
 def api_hunt_clusters(request: Request, limit: int = 100, conn=Depends(get_db)):
     user = auth.require_api_user(request)
+    from .services import fingerprints, scoring
+
     built = clusters.build(conn, user["workspace_id"])
-    return {"clusters": [c for c in built if c["size"] > 1][: max(1, min(limit, 500))], "total": len(built)}
+    shown = [c for c in built if c["size"] > 1][: max(1, min(limit, 500))]
+    for c in shown:
+        facts_by_domain = {m["domain"]: fingerprints.load_facts(conn, m["id"]) for m in c["domains"]}
+        c["scoring"] = scoring.cluster_scoring(c, facts_by_domain)
+    return {"clusters": shown, "total": len(built)}
 
 
 @api.post("/v1/hunt/candidates/{candidate_id}/enrich")
