@@ -370,34 +370,45 @@ export default function VerifyPage() {
       </div>
 
       <Card>
-        <CardContent className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-4 text-xs text-muted-foreground">
-          <label className="flex items-center gap-2">
-            <input type="checkbox" checked={prefs.hideBlocked} onChange={(e) => setPrefs({ ...prefs, hideBlocked: e.target.checked })} />
-            {L("Sembunyikan yang sudah diblokir Komdigi", "Hide sites already blocked by Komdigi")}
-          </label>
-          <label className="flex items-center gap-2">
-            <input type="checkbox" checked={prefs.showUnreachable} onChange={(e) => setPrefs({ ...prefs, showUnreachable: e.target.checked })} />
-            {L("Tampilkan yang tidak bisa diakses", "Show unreachable sites")}
-          </label>
-          <label className="flex items-center gap-2">
-            {L("Skor minimal", "Min score")}
-            <Select className="h-7 w-20 py-0 text-xs" value={String(prefs.minScore)} onChange={(e) => setPrefs({ ...prefs, minScore: Number(e.target.value) })}>
-              {[0, 10, 30, 50].map((n) => (
-                <option key={n} value={n}>{n}</option>
-              ))}
-            </Select>
-          </label>
-          <label className="flex items-center gap-2">
-            <input type="checkbox" checked={prefs.autoOpen} onChange={(e) => setPrefs({ ...prefs, autoOpen: e.target.checked })} />
-            {L("Buka situs berikutnya otomatis", "Auto-open the next site")}
-          </label>
-          <label className="flex items-center gap-2">
-            <input type="checkbox" checked={prefs.autoQueue} onChange={(e) => setPrefs({ ...prefs, autoQueue: e.target.checked })} />
-            {L("Ilegal → langsung ke antrean submit", "Illegal → straight to submission queue")}
-          </label>
-          <Button size="sm" variant="ghost" className="ml-auto" onClick={() => load(current?.id)} disabled={loading}>
-            <RefreshCw className={cn("h-3.5 w-3.5", loading && "animate-spin")} /> {L("Muat ulang", "Reload")}
-          </Button>
+        <CardContent className="space-y-2.5 pt-4 text-xs text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            <span className="w-28 shrink-0 font-mono text-[10px] uppercase tracking-wider">{L("Yang ditampilkan", "What to show")}</span>
+            <label className="flex items-center gap-2" title={L("Situs yang sudah ada di daftar blokir Komdigi (TrustPositif). Peluang dapat poinnya kecil.", "Sites already on Komdigi's blocklist (TrustPositif). Unlikely to earn points.")}>
+              <input type="checkbox" checked={prefs.hideBlocked} onChange={(e) => setPrefs({ ...prefs, hideBlocked: e.target.checked })} />
+              {L("Sembunyikan situs yang sudah diblokir pemerintah", "Hide sites the government already blocked")}
+            </label>
+            <label className="flex items-center gap-2" title={L("Situs yang gagal dibuka saat dicek (mati, error, atau tidak ada).", "Sites that failed to load when checked (down, error or gone).")}>
+              <input type="checkbox" checked={prefs.showUnreachable} onChange={(e) => setPrefs({ ...prefs, showUnreachable: e.target.checked })} />
+              {L("Tampilkan juga situs yang mati", "Also show dead sites")}
+            </label>
+            <label className="flex items-center gap-2" title={L("Skor dari kata kunci di halaman (0-100). Makin tinggi, makin jelas ilegalnya.", "Score from keywords on the page (0-100). Higher means more clearly illegal.")}>
+              {L("Tingkat kecurigaan", "Suspicion level")}
+              <Select className="h-7 w-36 py-0 text-xs" value={String(prefs.minScore)} onChange={(e) => setPrefs({ ...prefs, minScore: Number(e.target.value) })}>
+                {[
+                  [0, L("Semua", "All")],
+                  [10, L("Rendah ke atas", "Low and up")],
+                  [30, L("Sedang ke atas", "Medium and up")],
+                  [50, L("Tinggi saja", "High only")],
+                ].map(([n, label]) => (
+                  <option key={n} value={n}>{label}</option>
+                ))}
+              </Select>
+            </label>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-border pt-2.5">
+            <span className="w-28 shrink-0 font-mono text-[10px] uppercase tracking-wider">{L("Setelah menilai", "After you decide")}</span>
+            <label className="flex items-center gap-2" title={L("Jendela situs langsung pindah ke link berikutnya, jadi tidak perlu klik Buka situs lagi.", "The site window jumps to the next link, so no need to press Open site again.")}>
+              <input type="checkbox" checked={prefs.autoOpen} onChange={(e) => setPrefs({ ...prefs, autoOpen: e.target.checked })} />
+              {L("Langsung buka situs berikutnya", "Open the next site right away")}
+            </label>
+            <label className="flex items-center gap-2" title={L("Link yang kamu tandai Ilegal langsung masuk batch di halaman Siap Submit. Kirim ke panitia tetap manual.", "Links you mark Illegal go straight into a batch on Ready to Submit. Sending to the organizer stays manual.")}>
+              <input type="checkbox" checked={prefs.autoQueue} onChange={(e) => setPrefs({ ...prefs, autoQueue: e.target.checked })} />
+              {L("Yang Ilegal langsung masuk Siap Submit", "Illegal links go straight to Ready to Submit")}
+            </label>
+            <Button size="sm" variant="ghost" className="ml-auto" onClick={() => load(current?.id)} disabled={loading}>
+              <RefreshCw className={cn("h-3.5 w-3.5", loading && "animate-spin")} /> {L("Muat ulang", "Reload")}
+            </Button>
+          </div>
         </CardContent>
       </Card>
 
