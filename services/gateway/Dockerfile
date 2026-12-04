@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM rust:1.82-slim AS build
+FROM rust:1-slim AS build
 WORKDIR /src
 COPY Cargo.toml ./
 COPY src ./src

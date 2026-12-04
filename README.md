@@ -19,7 +19,11 @@ of illegal activity. Built for the *Hackathon Berantas Web Ilegal di Indo*.
   (page metadata and bounded text, no screenshots in cloud). Deploy `services/crawler`
   later and set `CRAWLER_URL` to enable isolated screenshots.
 
-Deploy commands used:
+Every green pipeline on `main` deploys both automatically (GitLab CI jobs `deploy-api`
+and `deploy-web`, enabled once the `RAILWAY_TOKEN` and `VERCEL_TOKEN` CI/CD variables are
+set). The API runs one always-on instance, so the hunt scheduler keeps scanning in the cloud.
+
+Manual deploy commands:
 
 ```bash
 # backend

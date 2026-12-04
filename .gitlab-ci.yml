@@ -2,6 +2,7 @@ stages:
   - test
   - security
   - build
+  - deploy
 
 variables:
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
@@ -36,7 +37,7 @@ web-build:
 
 rust-gateway:
   stage: test
-  image: rust:1.82-slim
+  image: rust:1-slim
   script:
     - cd services/gateway && cargo test --verbose
 
@@ -48,3 +49,27 @@ security-tests:
   script:
     - cd services/api && pytest -q tests/test_url_normalize.py tests/test_ssrf.py
   allow_failure: false
+
+# Auto-deploy: every green pipeline on main ships to the cloud. Needs two masked CI/CD
+# variables in GitLab (Settings > CI/CD > Variables): RAILWAY_TOKEN (Railway project
+# token for cidukdewa-api, production) and VERCEL_TOKEN (Vercel account token).
+deploy-api:
+  stage: deploy
+  image: node:20-alpine
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" && $RAILWAY_TOKEN'
+  script:
+    - npm install -g @railway/cli --no-audit --no-fund
+    - cd services/api && railway up --service api --ci
+
+deploy-web:
+  stage: deploy
+  image: node:20-alpine
+  needs:
+    - job: deploy-api
+      optional: true
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main" && $VERCEL_TOKEN'
+  script:
+    - npm install -g vercel --no-audit --no-fund
+    - cd apps/web && vercel --prod -y -p cidukdewa --scope viclatess --token "$VERCEL_TOKEN"
