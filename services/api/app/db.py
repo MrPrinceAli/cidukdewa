@@ -287,15 +287,43 @@ def new_id() -> str:
     return str(uuid.uuid4())
 
 
+_CORRUPT_MARKERS = ("file is not a database", "database disk image is malformed", "file is encrypted")
+
+
+def _quarantine_corrupt_db(path: Path) -> None:
+    """Move a corrupt SQLite file (and its -wal/-shm siblings) aside so a fresh DB
+    can be created. A corrupt file on a persistent volume otherwise crash-loops the
+    service on every start; losing an unreadable file loses nothing recoverable."""
+    stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M%S")
+    for suffix in ("", "-wal", "-shm"):
+        p = Path(str(path) + suffix)
+        if p.exists():
+            try:
+                p.rename(p.with_name(f"{p.name}.corrupt-{stamp}"))
+            except OSError:
+                p.unlink(missing_ok=True)
+    print(f"[db] corrupt database quarantined, recreating: {path}")
+
+
+def _open(path: Path) -> sqlite3.Connection:
+    conn = sqlite3.connect(str(path), check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA journal_mode = WAL")  # reads the header: raises on a corrupt file
+    return conn
+
+
 def connect(db_path: Path | None = None) -> sqlite3.Connection:
     settings = get_settings()
     path = db_path or settings.sqlite_path
     path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(path), check_same_thread=False)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON")
-    conn.execute("PRAGMA journal_mode = WAL")
-    return conn
+    try:
+        return _open(path)
+    except sqlite3.DatabaseError as exc:
+        if path != Path(":memory:") and any(m in str(exc).lower() for m in _CORRUPT_MARKERS):
+            _quarantine_corrupt_db(path)
+            return _open(path)
+        raise
 
 
 def _migrate(conn: sqlite3.Connection) -> None:
