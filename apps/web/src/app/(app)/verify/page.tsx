@@ -8,12 +8,14 @@ import {
   ChevronLeft,
   ChevronRight,
   ExternalLink,
+  FileText,
   Globe2,
   HelpCircle,
   Loader2,
   RefreshCw,
   ShieldAlert,
   SkipForward,
+  SlidersHorizontal,
   X,
 } from "lucide-react";
 import { api, ApiError, API_URL } from "@/lib/api";
@@ -107,6 +109,23 @@ export default function VerifyPage() {
   const [popupBlocked, setPopupBlocked] = useState(false);
   const [decidedCount, setDecidedCount] = useState(0);
   const [probing, setProbing] = useState<string | null>(null);
+  const [showOpts, setShowOpts] = useState(false);
+  const optsRef = useRef<HTMLDivElement>(null);
+
+  // Close the options dropdown on a click outside it or on Escape.
+  useEffect(() => {
+    if (!showOpts) return;
+    const onDown = (e: MouseEvent) => {
+      if (optsRef.current && !optsRef.current.contains(e.target as Node)) setShowOpts(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setShowOpts(false);
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [showOpts]);
 
   const previewRef = useRef<Window | null>(null);
   const inspectQueue = useRef<Set<string>>(new Set());
@@ -345,21 +364,56 @@ export default function VerifyPage() {
   }, [current, decide, goTo, index, openPreview]);
 
   const tp = data?.trustpositif;
-  const upcoming = useMemo(() => items.slice(index + 1, index + 12), [items, index]);
+  const upcoming = useMemo(() => items.slice(index + 1, index + 31), [items, index]);
+
+  const optionsPanel = (
+    <div className="absolute right-0 top-full z-30 mt-2 w-[340px] space-y-3 border border-border bg-background p-4 text-xs text-muted-foreground shadow-xl">
+      <p className="font-mono text-[10px] uppercase tracking-wider">{L("Yang ditampilkan", "What to show")}</p>
+      <label className="flex items-center gap-2" title={L("Situs yang sudah ada di daftar blokir Komdigi (TrustPositif). Peluang dapat poinnya kecil.", "Sites already on Komdigi's blocklist (TrustPositif). Unlikely to earn points.")}>
+        <input type="checkbox" checked={prefs.hideBlocked} onChange={(e) => setPrefs({ ...prefs, hideBlocked: e.target.checked })} />
+        {L("Sembunyikan situs yang sudah diblokir pemerintah", "Hide sites the government already blocked")}
+      </label>
+      <label className="flex items-center gap-2" title={L("Situs yang gagal dibuka saat dicek (mati, error, atau tidak ada).", "Sites that failed to load when checked (down, error or gone).")}>
+        <input type="checkbox" checked={prefs.showUnreachable} onChange={(e) => setPrefs({ ...prefs, showUnreachable: e.target.checked })} />
+        {L("Tampilkan juga situs yang mati", "Also show dead sites")}
+      </label>
+      <label className="flex items-center justify-between gap-2" title={L("Skor dari kata kunci di halaman (0-100). Makin tinggi, makin jelas ilegalnya.", "Score from keywords on the page (0-100). Higher means more clearly illegal.")}>
+        {L("Tingkat kecurigaan", "Suspicion level")}
+        <Select className="h-7 w-36 py-0 text-xs" value={String(prefs.minScore)} onChange={(e) => setPrefs({ ...prefs, minScore: Number(e.target.value) })}>
+          {[
+            [0, L("Semua", "All")],
+            [10, L("Rendah ke atas", "Low and up")],
+            [30, L("Sedang ke atas", "Medium and up")],
+            [50, L("Tinggi saja", "High only")],
+          ].map(([n, label]) => (
+            <option key={n} value={n}>{label}</option>
+          ))}
+        </Select>
+      </label>
+      <p className="border-t border-border pt-3 font-mono text-[10px] uppercase tracking-wider">{L("Setelah menilai", "After you decide")}</p>
+      <label className="flex items-center gap-2" title={L("Jendela situs langsung pindah ke link berikutnya, jadi tidak perlu klik Buka situs lagi.", "The site window jumps to the next link, so no need to press Open site again.")}>
+        <input type="checkbox" checked={prefs.autoOpen} onChange={(e) => setPrefs({ ...prefs, autoOpen: e.target.checked })} />
+        {L("Langsung buka situs berikutnya", "Open the next site right away")}
+      </label>
+      <label className="flex items-center gap-2" title={L("Link yang kamu tandai Ilegal langsung masuk batch di halaman Siap Submit. Kirim ke panitia tetap manual.", "Links you mark Illegal go straight into a batch on Ready to Submit. Sending to the organizer stays manual.")}>
+        <input type="checkbox" checked={prefs.autoQueue} onChange={(e) => setPrefs({ ...prefs, autoQueue: e.target.checked })} />
+        {L("Yang Ilegal langsung masuk Siap Submit", "Illegal links go straight to Ready to Submit")}
+      </label>
+    </div>
+  );
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="font-display text-3xl font-semibold tracking-tight">{L("Verifikasi", "Verify")}</h1>
-          <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-            {L(
-              "Satu per satu: buka situsnya, lihat buktinya, lalu putuskan. Kandidat dengan sinyal terkuat muncul duluan.",
-              "One at a time: open the site, read the evidence, decide. Strongest signals come first.",
-            )}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+    // On laptops the whole page fits one screen (viewport minus top bar and page padding);
+    // only the evidence text and the up-next list scroll inside their boxes.
+    <div className="flex flex-col gap-3 lg:h-[calc(100dvh-7.5rem)]">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <h1
+          className="font-display text-2xl font-semibold tracking-tight"
+          title={L("Satu per satu: buka situsnya, lihat buktinya, lalu putuskan. Sinyal terkuat muncul duluan.", "One at a time: open the site, read the evidence, decide. Strongest signals come first.")}
+        >
+          {L("Verifikasi", "Verify")}
+        </h1>
+        <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
           <span className="border border-border px-2 py-1">{data?.counts.pending ?? 0} {L("menunggu", "pending")}</span>
           <span className="border border-border px-2 py-1">{data?.counts.reviewed ?? 0} {L("sudah diputuskan", "decided")}</span>
           {decidedCount > 0 && <span className="border border-success/40 px-2 py-1 text-success">+{decidedCount} {L("sesi ini", "this session")}</span>}
@@ -367,54 +421,20 @@ export default function VerifyPage() {
             <span className="border border-border px-2 py-1">{data?.counts.blocked_hidden} {L("disembunyikan (sudah diblokir)", "hidden (already blocked)")}</span>
           )}
         </div>
+        <div ref={optsRef} className="relative ml-auto flex items-center gap-1">
+          <Button size="sm" variant={showOpts ? "primary" : "default"} onClick={() => setShowOpts((v) => !v)} aria-expanded={showOpts}>
+            <SlidersHorizontal className="h-3.5 w-3.5" /> {L("Opsi", "Options")}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => load(current?.id)} disabled={loading}>
+            <RefreshCw className={cn("h-3.5 w-3.5", loading && "animate-spin")} /> {L("Muat ulang", "Reload")}
+          </Button>
+          {showOpts && optionsPanel}
+        </div>
       </div>
 
-      <Card>
-        <CardContent className="space-y-2.5 pt-4 text-xs text-muted-foreground">
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-            <span className="w-28 shrink-0 font-mono text-[10px] uppercase tracking-wider">{L("Yang ditampilkan", "What to show")}</span>
-            <label className="flex items-center gap-2" title={L("Situs yang sudah ada di daftar blokir Komdigi (TrustPositif). Peluang dapat poinnya kecil.", "Sites already on Komdigi's blocklist (TrustPositif). Unlikely to earn points.")}>
-              <input type="checkbox" checked={prefs.hideBlocked} onChange={(e) => setPrefs({ ...prefs, hideBlocked: e.target.checked })} />
-              {L("Sembunyikan situs yang sudah diblokir pemerintah", "Hide sites the government already blocked")}
-            </label>
-            <label className="flex items-center gap-2" title={L("Situs yang gagal dibuka saat dicek (mati, error, atau tidak ada).", "Sites that failed to load when checked (down, error or gone).")}>
-              <input type="checkbox" checked={prefs.showUnreachable} onChange={(e) => setPrefs({ ...prefs, showUnreachable: e.target.checked })} />
-              {L("Tampilkan juga situs yang mati", "Also show dead sites")}
-            </label>
-            <label className="flex items-center gap-2" title={L("Skor dari kata kunci di halaman (0-100). Makin tinggi, makin jelas ilegalnya.", "Score from keywords on the page (0-100). Higher means more clearly illegal.")}>
-              {L("Tingkat kecurigaan", "Suspicion level")}
-              <Select className="h-7 w-36 py-0 text-xs" value={String(prefs.minScore)} onChange={(e) => setPrefs({ ...prefs, minScore: Number(e.target.value) })}>
-                {[
-                  [0, L("Semua", "All")],
-                  [10, L("Rendah ke atas", "Low and up")],
-                  [30, L("Sedang ke atas", "Medium and up")],
-                  [50, L("Tinggi saja", "High only")],
-                ].map(([n, label]) => (
-                  <option key={n} value={n}>{label}</option>
-                ))}
-              </Select>
-            </label>
-          </div>
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-border pt-2.5">
-            <span className="w-28 shrink-0 font-mono text-[10px] uppercase tracking-wider">{L("Setelah menilai", "After you decide")}</span>
-            <label className="flex items-center gap-2" title={L("Jendela situs langsung pindah ke link berikutnya, jadi tidak perlu klik Buka situs lagi.", "The site window jumps to the next link, so no need to press Open site again.")}>
-              <input type="checkbox" checked={prefs.autoOpen} onChange={(e) => setPrefs({ ...prefs, autoOpen: e.target.checked })} />
-              {L("Langsung buka situs berikutnya", "Open the next site right away")}
-            </label>
-            <label className="flex items-center gap-2" title={L("Link yang kamu tandai Ilegal langsung masuk batch di halaman Siap Submit. Kirim ke panitia tetap manual.", "Links you mark Illegal go straight into a batch on Ready to Submit. Sending to the organizer stays manual.")}>
-              <input type="checkbox" checked={prefs.autoQueue} onChange={(e) => setPrefs({ ...prefs, autoQueue: e.target.checked })} />
-              {L("Yang Ilegal langsung masuk Siap Submit", "Illegal links go straight to Ready to Submit")}
-            </label>
-            <Button size="sm" variant="ghost" className="ml-auto" onClick={() => load(current?.id)} disabled={loading}>
-              <RefreshCw className={cn("h-3.5 w-3.5", loading && "animate-spin")} /> {L("Muat ulang", "Reload")}
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
-
       {tp && !tp.ready && (
-        <div className="flex flex-wrap items-center gap-3 border border-warning/40 bg-warning/5 px-3 py-2 text-xs text-warning">
-          <AlertTriangle className="h-4 w-4" />
+        <div className="flex flex-wrap items-center gap-3 border border-warning/40 bg-warning/5 px-3 py-1.5 text-xs text-warning">
+          <AlertTriangle className="h-4 w-4 shrink-0" />
           <span className="flex-1">
             {tp.building
               ? L("Server sedang mengunduh daftar situs yang diblokir Komdigi (±10 juta domain, beberapa menit). Setelah selesai, situs yang sudah diblokir otomatis ditandai.", "The server is downloading Komdigi's list of blocked sites (about 10M domains, a few minutes). Once done, already-blocked sites are flagged automatically.")
@@ -430,17 +450,16 @@ export default function VerifyPage() {
           )}
         </div>
       )}
-
       {popupBlocked && (
-        <div className="border border-warning/40 bg-warning/5 px-3 py-2 text-xs text-warning">
+        <div className="border border-warning/40 bg-warning/5 px-3 py-1.5 text-xs text-warning">
           {L(
             "Browser memblokir jendela pop-up. Izinkan pop-up untuk situs ini, lalu tekan \"Buka situs\" lagi.",
             "Your browser blocked the pop-up window. Allow pop-ups for this site, then press \"Open site\" again.",
           )}
         </div>
       )}
-      {notice && <div className="border border-success/40 bg-success/5 px-3 py-2 text-xs text-success">{notice}</div>}
-      {error && <div className="border border-danger/40 bg-danger/5 px-3 py-2 text-xs text-danger">{error}</div>}
+      {notice && <div className="border border-success/40 bg-success/5 px-3 py-1.5 text-xs text-success">{notice}</div>}
+      {error && <div className="border border-danger/40 bg-danger/5 px-3 py-1.5 text-xs text-danger">{error}</div>}
 
       {loading && !current ? (
         <p className="text-sm text-muted-foreground">{L("Memuat antrean...", "Loading queue...")}</p>
@@ -449,87 +468,108 @@ export default function VerifyPage() {
           <CardContent className="space-y-2 py-10 text-center text-sm text-muted-foreground">
             <p className="font-display text-xl text-foreground">{L("Antrean kosong.", "Queue is empty.")}</p>
             <p>
-              {L("Jalankan scan di ", "Run a scan in ")}
-              <Link className="text-accent hover:underline" href="/discovery">Discovery Engine</Link>
-              {L(" untuk mencari kandidat baru, atau longgarkan filter di atas.", " to find new candidates, or loosen the filters above.")}
+              {L("Jalankan pencarian di ", "Run a hunt in ")}
+              <Link className="text-accent hover:underline" href="/discovery">Discovery</Link>
+              {L(" untuk mencari kandidat baru, atau longgarkan filter di Opsi.", " to find new candidates, or loosen the filters under Options.")}
             </p>
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
-          <Card>
-            <CardContent className="space-y-4 pt-4">
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_220px]">
+          {/* 1. The site: where it is, what state it is in, and how it looks. */}
+          <Card className="flex min-h-0 min-w-0 flex-col">
+            <CardContent className="flex min-h-0 flex-1 flex-col gap-2.5 p-4">
               <div className="flex items-center justify-between gap-2 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-                <span>
-                  {index + 1} / {items.length}
-                </span>
+                <span>{index + 1} / {items.length}</span>
                 <div className="flex gap-1">
-                  <Button size="sm" variant="ghost" onClick={() => goTo(index - 1)} disabled={index === 0} aria-label={L("Sebelumnya", "Previous")}>
+                  <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => goTo(index - 1)} disabled={index === 0} aria-label={L("Sebelumnya", "Previous")}>
                     <ChevronLeft className="h-4 w-4" />
                   </Button>
-                  <Button size="sm" variant="ghost" onClick={() => goTo(index + 1)} disabled={index >= items.length - 1} aria-label={L("Berikutnya", "Next")}>
+                  <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => goTo(index + 1)} disabled={index >= items.length - 1} aria-label={L("Berikutnya", "Next")}>
                     <ChevronRight className="h-4 w-4" />
                   </Button>
                 </div>
               </div>
-
+              <div className="flex flex-wrap gap-1.5">
+                <Badge variant={scoreVariant(current.signal_score)}>{L("skor", "score")} {current.signal_score}</Badge>
+                {current.signal_category && <Badge variant="info">{current.signal_category}</Badge>}
+                {current.trustpositif_status === "blocked" && <Badge variant="red">{L("sudah diblokir Komdigi", "already blocked")}</Badge>}
+                {current.trustpositif_status === "not_listed" && <Badge variant="green">{L("belum diblokir", "not blocked yet")}</Badge>}
+                {current.trustpositif_status == null && <Badge>{L("blokir: belum dicek", "block: unchecked")}</Badge>}
+                {current.institution_compromise && (
+                  <Badge variant="amber"><ShieldAlert className="h-3 w-3" /> {L("situs institusi disusupi?", "compromised institution?")}</Badge>
+                )}
+                {current.ai?.triage_label && (
+                  <Badge variant={current.ai.triage_label === "SUSPECTED" ? "red" : current.ai.triage_label === "LIKELY_BENIGN" ? "green" : "amber"}>
+                    AI: {current.ai.triage_label}
+                    {current.ai.confidence != null ? ` ${Math.round(current.ai.confidence * 100)}%` : ""}
+                  </Badge>
+                )}
+                {current.id_probe && (
+                  <Badge variant={current.id_probe.status === "reachable" ? "green" : current.id_probe.status === "unreachable" ? "red" : "amber"}>
+                    <Globe2 className="h-3 w-3" />
+                    {current.id_probe.status === "reachable"
+                      ? L("online dari Indonesia", "online from Indonesia")
+                      : current.id_probe.status === "unreachable"
+                        ? L("mati dari Indonesia", "down from Indonesia")
+                        : L("halaman error dari Indonesia", "error page from Indonesia")}
+                  </Badge>
+                )}
+                <StatusBadge status={current.lifecycle_status} />
+                {current.observation?.http_status != null && <Badge>HTTP {current.observation.http_status}</Badge>}
+              </div>
               <div>
-                <div className="mb-2 flex flex-wrap gap-1.5">
-                  <Badge variant={scoreVariant(current.signal_score)}>{L("skor", "score")} {current.signal_score}</Badge>
-                  {current.signal_category && <Badge variant="info">{current.signal_category}</Badge>}
-                  {current.trustpositif_status === "blocked" && <Badge variant="red">{L("sudah diblokir Komdigi", "already blocked")}</Badge>}
-                  {current.trustpositif_status === "not_listed" && <Badge variant="green">{L("belum diblokir", "not blocked yet")}</Badge>}
-                  {current.trustpositif_status == null && <Badge>{L("blokir: belum dicek", "block: unchecked")}</Badge>}
-                  {current.institution_compromise && (
-                    <Badge variant="amber"><ShieldAlert className="h-3 w-3" /> {L("situs institusi disusupi?", "compromised institution?")}</Badge>
-                  )}
-                  {current.ai?.triage_label && (
-                    <Badge variant={current.ai.triage_label === "SUSPECTED" ? "red" : current.ai.triage_label === "LIKELY_BENIGN" ? "green" : "amber"}>
-                      AI: {current.ai.triage_label}
-                      {current.ai.confidence != null ? ` ${Math.round(current.ai.confidence * 100)}%` : ""}
-                    </Badge>
-                  )}
-                  {current.id_probe && (
-                    <Badge variant={current.id_probe.status === "reachable" ? "green" : current.id_probe.status === "unreachable" ? "red" : "amber"}>
-                      <Globe2 className="h-3 w-3" />
-                      {current.id_probe.status === "reachable"
-                        ? L("online dari Indonesia", "online from Indonesia")
-                        : current.id_probe.status === "unreachable"
-                          ? L("mati dari Indonesia", "down from Indonesia")
-                          : L("halaman error dari Indonesia", "error page from Indonesia")}
-                    </Badge>
-                  )}
-                  <StatusBadge status={current.lifecycle_status} />
-                  {current.observation?.http_status != null && <Badge>HTTP {current.observation.http_status}</Badge>}
-                </div>
-                <h2 className="break-all font-display text-2xl font-semibold leading-tight">{current.original_url}</h2>
+                <h2 className="line-clamp-2 break-all font-display text-xl font-semibold leading-tight" title={current.original_url}>{current.original_url}</h2>
                 {current.observation?.final_url && current.observation.final_url !== current.original_url && (
-                  <p className="mt-1 break-all font-mono text-[11px] text-muted-foreground">
+                  <p className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground" title={current.observation.final_url}>
                     → {current.observation.final_url} ({current.observation.redirects} redirect)
                   </p>
                 )}
               </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <Button variant="primary" onClick={() => openPreview(current.original_url)}>
-                  <ExternalLink className="h-4 w-4" /> {L("Buka situs", "Open site")} <kbd className="ml-1 font-mono text-xs opacity-80">(O)</kbd>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Button size="sm" variant="primary" onClick={() => openPreview(current.original_url)}>
+                  <ExternalLink className="h-3.5 w-3.5" /> {L("Buka situs", "Open site")} <kbd className="font-mono text-[11px] opacity-80">(O)</kbd>
                 </Button>
-                <Button variant="default" disabled={probing === current.id} onClick={() => probeIndonesia(current)}>
-                  {probing === current.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Globe2 className="h-4 w-4" />}
-                  {L("Cek dari Indonesia", "Check from Indonesia")}
+                <Button
+                  size="sm"
+                  variant="default"
+                  disabled={probing === current.id}
+                  onClick={() => probeIndonesia(current)}
+                  title={L("Cek apakah situs bisa dibuka dari jaringan Indonesia", "Check whether the site opens from Indonesian networks")}
+                >
+                  {probing === current.id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Globe2 className="h-3.5 w-3.5" />}
+                  {L("Cek Indonesia", "Indonesia check")}
                 </Button>
-                <Link href={`/candidates/${current.id}`} target="_blank">
-                  <Button variant="default">{L("Detail & bukti", "Details & evidence")}</Button>
+                <Link href={`/candidates/${current.id}`} target="_blank" title={L("Detail & semua bukti (tab baru)", "Details & all evidence (new tab)")}>
+                  <Button size="sm" variant="default" className="px-2.5" aria-label={L("Detail", "Details")}>
+                    <FileText className="h-3.5 w-3.5" />
+                  </Button>
                 </Link>
-                <span className="text-[11px] text-muted-foreground">
-                  {L(
-                    "Situs dibuka di jendela terpisah yang dipakai ulang. Jangan isi data apa pun di situs tersebut.",
-                    "Sites open in one reused separate window. Never enter any data on them.",
-                  )}
-                </span>
               </div>
+              <div className="relative min-h-[180px] flex-1 overflow-hidden border border-border bg-foreground/[0.03]">
+                {current.screenshot_evidence_id ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    className="absolute inset-0 h-full w-full object-cover object-top"
+                    src={`${API_URL}/evidence/${current.screenshot_evidence_id}`}
+                    alt={L("tangkapan layar", "screenshot")}
+                  />
+                ) : (
+                  <p className="absolute inset-0 flex items-center justify-center p-4 text-center text-xs text-muted-foreground">
+                    {L("Belum ada tangkapan layar. Tekan Buka situs (O) untuk melihatnya langsung.", "No screenshot yet. Press Open site (O) to see it live.")}
+                  </p>
+                )}
+              </div>
+              <p className="text-[10px] text-muted-foreground">
+                {L("Situs dibuka di jendela terpisah. Jangan isi data apa pun di situs tersebut.", "Sites open in a separate window. Never enter any data on them.")}
+              </p>
+            </CardContent>
+          </Card>
 
-              <div className="space-y-2 border-t border-border pt-4">
+          {/* 2. The evidence and the decision. */}
+          <Card className="flex min-h-0 min-w-0 flex-col">
+            <CardContent className="flex min-h-0 flex-1 flex-col gap-2.5 p-4">
+              <div className="flex min-h-0 flex-1 flex-col gap-2">
                 {inspecting[current.id] && !current.observation ? (
                   <p className="flex items-center gap-2 text-xs text-muted-foreground">
                     <Loader2 className="h-3.5 w-3.5 animate-spin" /> {L("Mengambil bukti halaman...", "Collecting page evidence...")}
@@ -544,94 +584,91 @@ export default function VerifyPage() {
                 ) : (
                   <>
                     {current.observation.page_title && (
-                      <p className="font-display text-lg leading-snug">
+                      <p className="line-clamp-2 font-display text-base leading-snug">
                         <Highlighted text={current.observation.page_title} terms={current.signal_hits} />
                       </p>
                     )}
                     {current.observation.meta_description && (
-                      <p className="text-sm text-muted-foreground">
+                      <p className="line-clamp-2 text-xs text-muted-foreground">
                         <Highlighted text={current.observation.meta_description} terms={current.signal_hits} />
                       </p>
                     )}
                     {current.observation.snippet && (
-                      <p className="max-h-40 overflow-auto border border-border bg-foreground/[0.03] p-3 text-xs leading-relaxed text-muted-foreground">
+                      <p className="min-h-[60px] flex-1 overflow-auto border border-border bg-foreground/[0.03] p-2.5 text-xs leading-relaxed text-muted-foreground">
                         <Highlighted text={current.observation.snippet} terms={current.signal_hits} />
                       </p>
                     )}
                   </>
                 )}
-                {current.screenshot_evidence_id && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    className="max-h-[420px] w-full border border-border object-cover object-top"
-                    src={`${API_URL}/evidence/${current.screenshot_evidence_id}`}
-                    alt={L("tangkapan layar", "screenshot")}
-                  />
-                )}
-                <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-                  {current.signal_hits.length > 0 && <span>{L("indikator", "indicators")}: {current.signal_hits.join(" · ")}</span>}
-                  {current.source_name && <span>{L("sumber", "source")}: {current.source_name}</span>}
-                  {current.source_note && <span className="normal-case">{current.source_note}</span>}
+                <div className="space-y-0.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                  {current.signal_hits.length > 0 && (
+                    <p className="line-clamp-2">{L("indikator", "indicators")}: {current.signal_hits.join(" · ")}</p>
+                  )}
+                  {(current.source_name || current.source_note) && (
+                    <p className="truncate" title={[current.source_name, current.source_note].filter(Boolean).join(" · ")}>
+                      {L("sumber", "source")}: {current.source_name}
+                      {current.source_note && <span className="normal-case"> · {current.source_note}</span>}
+                    </p>
+                  )}
                 </div>
               </div>
 
-              <div className="space-y-3 border-t border-border pt-4">
-                <div className="grid gap-3 sm:grid-cols-[220px_minmax(0,1fr)]">
-                  <label className="space-y-1 text-xs text-muted-foreground">
-                    {L("Kategori (jika ilegal)", "Category (if illegal)")}
-                    <Select value={category} onChange={(e) => setCategory(e.target.value)}>
+              <div className="space-y-2 border-t border-border pt-2.5">
+                <div className="grid gap-2 sm:grid-cols-[150px_minmax(0,1fr)]">
+                  <label className="space-y-1 text-[11px] text-muted-foreground">
+                    {L("Kategori", "Category")}
+                    <Select className="h-8 text-xs" value={category} onChange={(e) => setCategory(e.target.value)}>
                       {CATEGORIES.map((c) => (
                         <option key={c.value} value={c.value}>{lang === "id" ? c.id : c.en}</option>
                       ))}
                     </Select>
                   </label>
-                  <label className="space-y-1 text-xs text-muted-foreground">
-                    {L("Alasan (opsional, terisi otomatis)", "Reason (optional, filled automatically)")}
+                  <label className="space-y-1 text-[11px] text-muted-foreground">
+                    {L("Alasan (opsional, terisi otomatis)", "Reason (optional, auto-filled)")}
                     <Textarea
-                      rows={2}
+                      rows={1}
+                      className="min-h-8 resize-none py-1.5 text-xs"
                       value={reason}
                       onChange={(e) => setReason(e.target.value)}
                       placeholder={defaultReason("illegal", current)}
                     />
                   </label>
                 </div>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  <Button variant="danger" size="lg" className="whitespace-nowrap px-3" disabled={busy} onClick={() => decide("illegal")}>
+                <div className="grid grid-cols-2 gap-2">
+                  <Button variant="danger" className="whitespace-nowrap px-3" disabled={busy} onClick={() => decide("illegal")}>
                     <Check className="h-4 w-4" /> {L("Ilegal", "Illegal")} <kbd className="font-mono text-xs opacity-80">(V)</kbd>
                   </Button>
-                  <Button variant="success" size="lg" className="whitespace-nowrap px-3" disabled={busy} onClick={() => decide("not_illegal")}>
+                  <Button variant="success" className="whitespace-nowrap px-3" disabled={busy} onClick={() => decide("not_illegal")}>
                     <X className="h-4 w-4" /> {L("Bukan", "Not illegal")} <kbd className="font-mono text-xs opacity-80">(B)</kbd>
                   </Button>
-                  <Button variant="warning" size="lg" className="whitespace-nowrap px-3" disabled={busy} onClick={() => decide("unsure")}>
+                  <Button variant="warning" className="whitespace-nowrap px-3" disabled={busy} onClick={() => decide("unsure")}>
                     <HelpCircle className="h-4 w-4" /> {L("Ragu", "Unsure")} <kbd className="font-mono text-xs opacity-80">(R)</kbd>
                   </Button>
-                  <Button variant="default" size="lg" className="whitespace-nowrap px-3" disabled={busy || index >= items.length - 1} onClick={() => goTo(index + 1)}>
+                  <Button variant="default" className="whitespace-nowrap px-3" disabled={busy || index >= items.length - 1} onClick={() => goTo(index + 1)}>
                     <SkipForward className="h-4 w-4" /> {L("Lewati", "Skip")} <kbd className="font-mono text-xs opacity-80">(S)</kbd>
                   </Button>
                 </div>
-                <p className="text-[11px] text-muted-foreground">
-                  {L(
-                    "Pintasan: O buka situs · V ilegal · B bukan · R ragu · S / → lewati · ← kembali. Kirim ke panitia tetap manual dari halaman Siap Submit.",
-                    "Shortcuts: O open site · V illegal · B not illegal · R unsure · S / → skip · ← back. Sending to the organizer stays manual, from the Ready to Submit page.",
-                  )}
+                <p className="text-[10px] text-muted-foreground">
+                  {L("← kembali · → lewati. Kirim ke panitia tetap manual dari Siap Submit.", "← back · → skip. Sending to the organizer stays manual, from Ready to Submit.")}
                 </p>
               </div>
             </CardContent>
           </Card>
 
-          <Card className="self-start">
-            <CardContent className="p-0">
-              <div className="border-b border-border px-4 py-3 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+          {/* 3. What comes next. */}
+          <Card className="flex min-h-0 min-w-0 flex-col">
+            <CardContent className="flex min-h-0 flex-1 flex-col p-0">
+              <div className="border-b border-border px-3 py-2.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
                 {L("Berikutnya", "Up next")}
               </div>
               {upcoming.length === 0 ? (
-                <p className="px-4 py-3 text-xs text-muted-foreground">{L("Tidak ada lagi.", "Nothing else.")}</p>
+                <p className="px-3 py-3 text-xs text-muted-foreground">{L("Tidak ada lagi.", "Nothing else.")}</p>
               ) : (
-                <ul>
+                <ul className="min-h-0 flex-1 overflow-auto">
                   {upcoming.map((item, i) => (
                     <li key={item.id}>
                       <button
-                        className="flex w-full items-center gap-2 border-b border-border px-4 py-2 text-left text-xs hover:bg-foreground/5"
+                        className="flex w-full items-center gap-2 border-b border-border px-3 py-2 text-left text-xs hover:bg-foreground/5"
                         onClick={() => goTo(index + 1 + i)}
                       >
                         <Badge variant={scoreVariant(item.signal_score)} className="w-9 justify-center">{item.signal_score}</Badge>
@@ -644,7 +681,7 @@ export default function VerifyPage() {
                 </ul>
               )}
               {tp?.ready && (
-                <p className="px-4 py-3 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                <p className="mt-auto border-t border-border px-3 py-2 font-mono text-[9px] uppercase tracking-wider text-muted-foreground">
                   TrustPositif: {tp.domains?.toLocaleString("id-ID")} {L("domain", "domains")} · {tp.updated_at?.slice(0, 10)}
                 </p>
               )}
