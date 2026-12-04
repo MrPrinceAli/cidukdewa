@@ -263,6 +263,8 @@ export interface TrustPositifInfo {
   domains: number | null;
   updated_at: string | null;
   source_last_modified: string | null;
+  last_error?: string | null;
+  last_error_at?: string | null;
 }
 
 export interface VerifyQueue {

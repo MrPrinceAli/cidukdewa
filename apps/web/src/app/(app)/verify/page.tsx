@@ -415,9 +415,14 @@ export default function VerifyPage() {
       {tp && !tp.ready && (
         <div className="flex flex-wrap items-center gap-3 border border-warning/40 bg-warning/5 px-3 py-2 text-xs text-warning">
           <AlertTriangle className="h-4 w-4" />
-          {tp.building
-            ? L("Daftar blokir TrustPositif sedang diunduh dan diindeks (±1-3 menit).", "The TrustPositif blocklist is being downloaded and indexed (about 1-3 minutes).")
-            : L("Daftar blokir TrustPositif belum tersedia, jadi status blokir belum bisa dicek.", "The TrustPositif blocklist is not available yet, so block status cannot be checked.")}
+          <span className="flex-1">
+            {tp.building
+              ? L("Server sedang mengunduh daftar situs yang diblokir Komdigi (±10 juta domain, beberapa menit). Setelah selesai, situs yang sudah diblokir otomatis ditandai.", "The server is downloading Komdigi's list of blocked sites (about 10M domains, a few minutes). Once done, already-blocked sites are flagged automatically.")
+              : L("Server belum punya daftar situs yang diblokir Komdigi, jadi belum bisa memberi tahu mana yang sudah diblokir. Verify tetap bisa dipakai. Server mencoba mengunduh sendiri tiap 15 menit.", "The server doesn't have Komdigi's list of blocked sites yet, so it can't tell which sites are already blocked. Verify still works. The server retries the download every 15 minutes.")}
+            {!tp.building && tp.last_error && (
+              <span className="mt-0.5 block font-mono text-[10px] opacity-70">{L("Gagal terakhir", "Last failure")}: {tp.last_error}</span>
+            )}
+          </span>
           {!tp.building && (
             <Button size="sm" variant="warning" onClick={() => api.trustpositifRefresh().then(() => load(current?.id)).catch(() => undefined)}>
               {L("Unduh sekarang", "Download now")}

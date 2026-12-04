@@ -50,6 +50,9 @@ _lock = threading.Lock()
 _building = threading.Event()
 _bits: bytearray | None = None
 _meta: dict = {}
+# Last failed download, shown in the UI so a silent failure is visible.
+_last_error: dict = {}
+RETRY_SECONDS = 15 * 60
 
 
 def _paths() -> tuple[Path, Path]:
@@ -126,6 +129,8 @@ def status() -> dict:
         "domains": _meta.get("count"),
         "updated_at": _meta.get("built_at"),
         "source_last_modified": _meta.get("last_modified"),
+        "last_error": _last_error.get("message"),
+        "last_error_at": _last_error.get("at"),
     }
 
 
@@ -144,42 +149,53 @@ def _needs_refresh() -> bool:
 
 def build(timeout: float = 900.0) -> dict:
     """Download the list and rebuild the filter. Safe to call from a thread."""
-    global _bits, _meta
     if _building.is_set():
         return status()
     _building.set()
+    print(f"[trustpositif] downloading {LIST_URL}", flush=True)
     try:
-        bits = bytearray((_M + 7) // 8)
-        count = 0
-        recent: deque[str] = deque(maxlen=RECENT_KEEP)
-        with httpx.stream("GET", LIST_URL, timeout=timeout, follow_redirects=True) as resp:
-            resp.raise_for_status()
-            last_modified = resp.headers.get("last-modified")
-            for line in resp.iter_lines():
-                domain = line.strip().lower()
-                if not domain or domain.startswith("#"):
-                    continue
-                for i in _indexes(domain):
-                    bits[i >> 3] |= 1 << (i & 7)
-                if _GAMBLING_RX.search(domain):
-                    recent.append(domain)
-                count += 1
-        if count < MIN_DOMAINS:
-            raise RuntimeError(f"Daftar TrustPositif terlalu kecil ({count}); diabaikan")
-        meta = {"m": _M, "k": _K, "count": count, "built_at": utcnow(), "last_modified": last_modified}
-        bloom_path, meta_path = _paths()
-        bloom_path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = bloom_path.with_suffix(".tmp")
-        tmp.write_bytes(bits)
-        tmp.replace(bloom_path)
-        meta_path.write_text(json.dumps(meta))
-        _recent_path().write_text(json.dumps(list(recent)))
-        with _lock:
-            _bits, _meta = bits, meta
-        recheck_candidates()
-        return status()
+        return _build(timeout)
+    except Exception as exc:
+        _last_error.update(message=f"{type(exc).__name__}: {str(exc)[:200]}", at=utcnow())
+        print(f"[trustpositif] download failed: {_last_error['message']}", flush=True)
+        raise
     finally:
         _building.clear()
+
+
+def _build(timeout: float) -> dict:
+    global _bits, _meta
+    bits = bytearray((_M + 7) // 8)
+    count = 0
+    recent: deque[str] = deque(maxlen=RECENT_KEEP)
+    with httpx.stream("GET", LIST_URL, timeout=timeout, follow_redirects=True) as resp:
+        resp.raise_for_status()
+        last_modified = resp.headers.get("last-modified")
+        for line in resp.iter_lines():
+            domain = line.strip().lower()
+            if not domain or domain.startswith("#"):
+                continue
+            for i in _indexes(domain):
+                bits[i >> 3] |= 1 << (i & 7)
+            if _GAMBLING_RX.search(domain):
+                recent.append(domain)
+            count += 1
+    if count < MIN_DOMAINS:
+        raise RuntimeError(f"Daftar TrustPositif terlalu kecil ({count}); diabaikan")
+    meta = {"m": _M, "k": _K, "count": count, "built_at": utcnow(), "last_modified": last_modified}
+    bloom_path, meta_path = _paths()
+    bloom_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = bloom_path.with_suffix(".tmp")
+    tmp.write_bytes(bits)
+    tmp.replace(bloom_path)
+    meta_path.write_text(json.dumps(meta))
+    _recent_path().write_text(json.dumps(list(recent)))
+    with _lock:
+        _bits, _meta = bits, meta
+    _last_error.clear()
+    print(f"[trustpositif] index ready: {count} domains", flush=True)
+    recheck_candidates()
+    return status()
 
 
 def recheck_candidates() -> int:
@@ -214,6 +230,7 @@ def start_refresher() -> None:
                     build()
             except Exception:  # noqa: BLE001 - refresher must never crash the app
                 pass
-            time.sleep(3 * 3600)
+            # Retry soon while there is no index (e.g. the source timed out); otherwise every 3 h.
+            time.sleep(3 * 3600 if _bits is not None else RETRY_SECONDS)
 
     threading.Thread(target=loop, daemon=True, name="trustpositif").start()

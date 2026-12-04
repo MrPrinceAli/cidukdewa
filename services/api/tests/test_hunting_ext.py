@@ -236,3 +236,19 @@ def test_new_hunters_filter_licensed(monkeypatch):
     urls = [i["url"] for i in hunters.fetch_obat({"max_items": 50})]
     assert urls == ["https://jualcytotec-asli.xyz/"]
     assert discovery_engine._fetcher("investasi") and discovery_engine._fetcher("lowongan")
+
+
+def test_trustpositif_failure_is_recorded(monkeypatch):
+    import httpx as _httpx
+
+    from app.services import trustpositif
+
+    def boom(*a, **kw):
+        raise _httpx.ConnectTimeout("timed out")
+
+    monkeypatch.setattr(trustpositif.httpx, "stream", boom)
+    monkeypatch.setattr(trustpositif, "_last_error", {})
+    with pytest.raises(_httpx.ConnectTimeout):
+        trustpositif.build()
+    st = trustpositif.status()
+    assert st["last_error"].startswith("ConnectTimeout") and st["last_error_at"] and not st["building"]
