@@ -496,7 +496,7 @@ export default function VerifyPage() {
 
               <div className="flex flex-wrap items-center gap-2">
                 <Button variant="primary" onClick={() => openPreview(current.original_url)}>
-                  <ExternalLink className="h-4 w-4" /> {L("Buka situs", "Open site")} <kbd className="ml-1 font-mono text-[10px] opacity-60">O</kbd>
+                  <ExternalLink className="h-4 w-4" /> {L("Buka situs", "Open site")} <kbd className="ml-1 font-mono text-xs opacity-80">(O)</kbd>
                 </Button>
                 <Button variant="default" disabled={probing === current.id} onClick={() => probeIndonesia(current)}>
                   {probing === current.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Globe2 className="h-4 w-4" />}
@@ -580,23 +580,23 @@ export default function VerifyPage() {
                   </label>
                 </div>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  <Button variant="danger" size="lg" disabled={busy} onClick={() => decide("illegal")}>
-                    <Check className="h-4 w-4" /> {L("Ilegal", "Illegal")} <kbd className="font-mono text-[10px] opacity-60">V</kbd>
+                  <Button variant="danger" size="lg" className="whitespace-nowrap px-3" disabled={busy} onClick={() => decide("illegal")}>
+                    <Check className="h-4 w-4" /> {L("Ilegal", "Illegal")} <kbd className="font-mono text-xs opacity-80">(V)</kbd>
                   </Button>
-                  <Button variant="success" size="lg" disabled={busy} onClick={() => decide("not_illegal")}>
-                    <X className="h-4 w-4" /> {L("Bukan", "Not illegal")} <kbd className="font-mono text-[10px] opacity-60">B</kbd>
+                  <Button variant="success" size="lg" className="whitespace-nowrap px-3" disabled={busy} onClick={() => decide("not_illegal")}>
+                    <X className="h-4 w-4" /> {L("Bukan", "Not illegal")} <kbd className="font-mono text-xs opacity-80">(B)</kbd>
                   </Button>
-                  <Button variant="warning" size="lg" disabled={busy} onClick={() => decide("unsure")}>
-                    <HelpCircle className="h-4 w-4" /> {L("Ragu", "Unsure")} <kbd className="font-mono text-[10px] opacity-60">R</kbd>
+                  <Button variant="warning" size="lg" className="whitespace-nowrap px-3" disabled={busy} onClick={() => decide("unsure")}>
+                    <HelpCircle className="h-4 w-4" /> {L("Ragu", "Unsure")} <kbd className="font-mono text-xs opacity-80">(R)</kbd>
                   </Button>
-                  <Button variant="default" size="lg" disabled={busy || index >= items.length - 1} onClick={() => goTo(index + 1)}>
-                    <SkipForward className="h-4 w-4" /> {L("Lewati", "Skip")} <kbd className="font-mono text-[10px] opacity-60">S</kbd>
+                  <Button variant="default" size="lg" className="whitespace-nowrap px-3" disabled={busy || index >= items.length - 1} onClick={() => goTo(index + 1)}>
+                    <SkipForward className="h-4 w-4" /> {L("Lewati", "Skip")} <kbd className="font-mono text-xs opacity-80">(S)</kbd>
                   </Button>
                 </div>
                 <p className="text-[11px] text-muted-foreground">
                   {L(
-                    "Pintasan: O buka situs · V ilegal · B bukan · R ragu · S / → lewati · ← kembali. Submit ke panitia tetap manual dari halaman Submission Queue.",
-                    "Shortcuts: O open site · V illegal · B not illegal · R unsure · S / → skip · ← back. Submitting to the organizer stays manual, from the Submission Queue page.",
+                    "Pintasan: O buka situs · V ilegal · B bukan · R ragu · S / → lewati · ← kembali. Kirim ke panitia tetap manual dari halaman Siap Submit.",
+                    "Shortcuts: O open site · V illegal · B not illegal · R unsure · S / → skip · ← back. Sending to the organizer stays manual, from the Ready to Submit page.",
                   )}
                 </p>
               </div>
