@@ -25,7 +25,7 @@ from ..security.ssrf import SsrfBlockedError, check_url_safe
 from . import ai_triage
 from .candidates import advance_lifecycle, get_candidate, update_signals
 from .evidence import store_bytes
-from .links import script_urls
+from .links import head_links, script_urls
 
 INSPECTOR_VERSION = "inspector-v1"
 USER_AGENT = "CidukDewaInspector/0.1 (+https://cidukdewa.local; passive public-page observation)"
@@ -52,6 +52,9 @@ def _extract_content(content: bytes, content_type: str, base_url: str | None = N
     raw_html = content.decode("utf-8", errors="ignore") if isinstance(content, bytes) else str(content)
     for url in script_urls(raw_html):
         result["link_items"].append({"url": url[:500], "text": "script"})
+    # canonical / amphtml / og:url: where SEO mirrors and injected pages really point.
+    for url, kind in head_links(soup, base_url):
+        result["link_items"].append({"url": url, "text": kind})
 
     for tag in soup(["script", "style", "noscript", "template"]):
         tag.decompose()
@@ -136,9 +139,20 @@ def inspect_candidate(conn: sqlite3.Connection, workspace_id: str, candidate_id:
             "content_type": fetched.content_type,
             "content": fetched.content,
             "final_url": fetched.final_url,
+            "headers": getattr(fetched, "headers", {}) or {},
         }
 
         parsed = _extract_content(response["content"], response["content_type"], response["final_url"])
+        rendered_shot = None
+        if _needs_render(response, parsed, cand["hostname"]):
+            # The page builds its content with JavaScript: read what a visitor actually sees.
+            rendered = _render_page(settings, response["final_url"])
+            if rendered:
+                html, rendered_shot = rendered
+                again = _extract_content(html, "text/html", response["final_url"])
+                if len(again["text_excerpt"] or "") > len(parsed["text_excerpt"] or ""):
+                    response["content"], parsed = html, again
+                    response["rendered"] = True
         snippet = (parsed["text_excerpt"] or "")[:200].strip()
         obs_id = _store_observation(
             conn,
@@ -168,6 +182,7 @@ def inspect_candidate(conn: sqlite3.Connection, workspace_id: str, candidate_id:
             "http_status": response["status"],
             "content_type": response["content_type"],
             "links": parsed["links"][:50],
+            "rendered_js": bool(response.get("rendered")),
         }
         store_bytes(
             conn, candidate_id, "metadata",
@@ -184,7 +199,7 @@ def inspect_candidate(conn: sqlite3.Connection, workspace_id: str, candidate_id:
         # not held while a browser loads the page.
         conn.commit()
 
-        screenshot = _maybe_screenshot(settings, candidate_id, response["final_url"])
+        screenshot = rendered_shot or _maybe_screenshot(settings, candidate_id, response["final_url"])
         if screenshot:
             store_bytes(
                 conn, candidate_id, "screenshot", screenshot, "image/jpeg",
@@ -192,7 +207,11 @@ def inspect_candidate(conn: sqlite3.Connection, workspace_id: str, candidate_id:
             )
             conn.commit()
 
-        _snowball(conn, workspace_id, candidate_id, cand["hostname"], parsed["link_items"], scored)
+        extra_links = hunt_enrich(
+            conn, workspace_id, candidate_id, response["content"], response["final_url"],
+            response["headers"], dns_summary, response["content_type"],
+        )
+        _snowball(conn, workspace_id, candidate_id, cand["hostname"], parsed["link_items"] + extra_links, scored)
         ai_triage.enqueue(workspace_id, candidate_id, int(scored.get("score", 0)))
         return {
             "status": "ok", "observation_id": obs_id, "http_status": response["status"],
@@ -207,6 +226,7 @@ def inspect_candidate(conn: sqlite3.Connection, workspace_id: str, candidate_id:
         )
         advance_lifecycle(conn, candidate_id, "UNSAFE_TO_INSPECT")
         audit(conn, workspace_id, None, "candidate", candidate_id, "inspection_blocked", {"reason": exc.reason})
+        _refresh_validity(conn, candidate_id)  # no DNS / unsafe target: never offered for submission
         conn.commit()
         return {"status": "blocked", "reason": exc.reason, "observation_id": obs_id}
 
@@ -219,6 +239,7 @@ def inspect_candidate(conn: sqlite3.Connection, workspace_id: str, candidate_id:
             inspection_status="UNREACHABLE",
         )
         advance_lifecycle(conn, candidate_id, "UNREACHABLE")
+        _refresh_validity(conn, candidate_id)
         audit(conn, workspace_id, None, "candidate", candidate_id, "inspection_failed", {"error": str(exc)})
         conn.commit()
         return {"status": "unreachable", "reason": str(exc), "observation_id": obs_id}
@@ -233,8 +254,8 @@ def _snowball(
     scored: dict,
 ) -> int:
     """Gambling/scam pages link to their mirrors and partner sites. Queue those as
-    new candidates (not inspected automatically, so the crawl stays one hop deep
-    per inspection and the analyst stays in control)."""
+    new candidates. Only strong pages get a bounded follow-up inspection of a few
+    leads (see discovery_engine.snowball_links), so the crawl cannot run away."""
     from .discovery_engine import snowball_links
 
     try:
@@ -316,14 +337,117 @@ def _inspect_via_crawler(
             excerpt, data.get("final_url"),
         )
         advance_lifecycle(conn, candidate_id, "INSPECTED")
+        conn.commit()
+        extra_links = hunt_enrich(
+            conn, workspace_id, candidate_id, (data.get("html") or "").encode("utf-8"),
+            data.get("final_url") or url, data.get("response_headers") or {},
+            data.get("dns_summary") or {}, data.get("content_type") or "",
+        )
+        _snowball(conn, workspace_id, candidate_id, cand["hostname"], _crawler_link_items(data) + extra_links, scored)
         ai_triage.enqueue(workspace_id, candidate_id, int(scored.get("score", 0)))
     elif status == "blocked":
         advance_lifecycle(conn, candidate_id, "UNSAFE_TO_INSPECT")
+        _refresh_validity(conn, candidate_id)
     else:
         advance_lifecycle(conn, candidate_id, "UNREACHABLE")
+        _refresh_validity(conn, candidate_id)
     audit(conn, workspace_id, None, "candidate", candidate_id, "inspected_crawler", {"status": status})
     conn.commit()
     return {"status": status, "reason": data.get("reason"), "observation_id": obs_id}
+
+
+def _network_extras() -> bool:
+    import os
+
+    return os.getenv("HUNT_NETWORK_EXTRAS", "1").strip().lower() not in {"0", "false", "no", "off"}
+
+
+def _refresh_validity(conn: sqlite3.Connection, candidate_id: str) -> None:
+    from . import validity
+
+    try:
+        validity.refresh(conn, candidate_id)
+    except Exception:  # noqa: BLE001 - verdicts are advisory
+        pass
+
+
+def hunt_enrich(
+    conn: sqlite3.Connection, workspace_id: str, candidate_id: str, html: bytes, final_url: str,
+    headers: dict, dns_summary: dict, content_type: str,
+) -> list[dict]:
+    """Fingerprints, page facts, favicon/certificate, and the validity verdict.
+
+    Returns extra snowball leads (other domains on the site's own certificate).
+    Best-effort: a failure here never fails the inspection.
+    """
+    from . import fingerprints
+    from .domains import registrable
+
+    leads: list[dict] = []
+    try:
+        host = (urlsplit(final_url).hostname or "").lower()
+        own = registrable(host)
+        row = conn.execute("SELECT hostname FROM candidates WHERE id = ?", (candidate_id,)).fetchone()
+        cand_domain = registrable(row["hostname"]) if row else own
+        if html and "html" in (content_type or "html").lower():
+            result = fingerprints.analyze_page(html, final_url, headers, dns_summary)
+        else:
+            result = {"facts": {"final_url": final_url, "final_domain": own, "text_length": 0,
+                                "parked": None, "server": {"cdn": fingerprints.detect_cdn(headers)}},
+                      "fingerprints": []}
+        facts, fps = result["facts"], result["fingerprints"]
+        facts["headers"] = {k: v for k, v in (headers or {}).items()
+                            if k in {"server", "x-powered-by", "cf-ray", "content-type", "date", "via", "x-cache"}}
+        if _network_extras() and facts.get("text_length"):
+            icon = fingerprints.fetch_favicon(final_url, html)
+            if icon:
+                facts["favicon"] = icon
+                fps.append({"kind": "favicon_mmh3", "value": str(icon["hash"]), "signal_class": "favicon",
+                            "weak": False})
+            if final_url.startswith("https://") and host:
+                cert = fingerprints.fetch_certificate(host)
+                if cert:
+                    facts["certificate"] = cert
+                    fps += fingerprints.cert_fingerprints(cert, own)
+                    for name in cert.get("san", []):
+                        if registrable(name) not in {own, ""}:
+                            leads.append({"url": f"https://{name}/", "text": "cert-san"})
+        if own and cand_domain and own != cand_domain:
+            # The candidate redirected to another domain: same operator.
+            fps.append({"kind": "redirect_to", "value": own, "signal_class": "redirect", "weak": False})
+        previous = fingerprints.load_facts(conn, candidate_id)
+        for key in ("rdap", "asn", "archive", "enriched_at"):
+            if key in previous:  # keep slower lookups from the last enrichment
+                facts[key] = previous[key]
+        fingerprints.store(conn, workspace_id, candidate_id, cand_domain or own or host, fps, facts)
+        _refresh_validity(conn, candidate_id)
+        conn.commit()
+        verdict = conn.execute("SELECT validity FROM candidates WHERE id = ?", (candidate_id,)).fetchone()
+        if verdict and verdict["validity"] == "VALID" and not previous.get("enriched_at"):
+            from . import enrich
+
+            enrich.enqueue(workspace_id, candidate_id)
+    except Exception:  # noqa: BLE001
+        conn.rollback()
+    return leads[:20]
+
+
+def _crawler_link_items(data: dict) -> list[dict]:
+    """Outbound links from a crawler result. Newer crawlers send link_items (with
+    anchor text and <head> links); older ones only bare hrefs."""
+    items = [
+        {"url": str(i.get("url", ""))[:500], "text": str(i.get("text", ""))[:120]}
+        for i in (data.get("link_items") or []) if isinstance(i, dict)
+    ]
+    if items:
+        return items
+    base = data.get("final_url") or ""
+    out = []
+    for href in data.get("links") or []:
+        absolute = urljoin(base, str(href)) if base else str(href)
+        if absolute.startswith(("http://", "https://")):
+            out.append({"url": absolute[:500], "text": ""})
+    return out
 
 
 # Headless browsers are memory hungry; never run more than two at once.
@@ -364,6 +488,63 @@ def _maybe_screenshot(settings, candidate_id: str, url: str) -> bytes | None:
         if len(data) > settings.max_screenshot_bytes:
             return None
         return data
+    except Exception:
+        return None
+    finally:
+        _SCREENSHOT_SLOTS.release()
+
+
+RENDER_MIN_TEXT = 300
+
+
+def _needs_render(response: dict, parsed: dict, host: str | None) -> bool:
+    """A live HTML page whose raw HTML says little: content is probably built by JS."""
+    import os
+
+    from .signals import score_text
+
+    if os.getenv("RENDER_JS", "1").strip().lower() in {"0", "false", "no", "off"}:
+        return False
+    if not (200 <= (response.get("status") or 0) < 400) or "html" not in (response.get("content_type") or "").lower():
+        return False
+    text = parsed.get("text_excerpt") or ""
+    if len(text) >= RENDER_MIN_TEXT:
+        return False
+    score = score_text(parsed.get("title"), parsed.get("meta_description"), text, host=host).get("score", 0)
+    return score < 30
+
+
+def _render_page(settings, url: str) -> tuple[bytes, bytes | None] | None:
+    """Rendered DOM (after JavaScript) plus a screenshot, with the same request guard
+    as screenshots (every request SSRF-checked, GET only, no downloads)."""
+    if not settings.enable_playwright:
+        return None
+    try:
+        from playwright.sync_api import sync_playwright
+    except Exception:
+        return None
+    if not _SCREENSHOT_SLOTS.acquire(timeout=60):
+        return None
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True, args=["--disable-dev-shm-usage"])
+            try:
+                context = browser.new_context(
+                    viewport={"width": 1280, "height": 860}, java_script_enabled=True, accept_downloads=False,
+                    locale="id-ID", user_agent=(
+                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                        "(KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+                    ),
+                )
+                page = context.new_page()
+                page.route("**/*", _make_browser_guard())
+                page.goto(url, timeout=int(settings.inspection_timeout * 1000), wait_until="domcontentloaded")
+                page.wait_for_timeout(3000)
+                html = page.content().encode("utf-8")[: settings.max_html_bytes]
+                shot = page.screenshot(full_page=False, type="jpeg", quality=70)
+            finally:
+                browser.close()
+        return html, (shot if len(shot) <= settings.max_screenshot_bytes else None)
     except Exception:
         return None
     finally:

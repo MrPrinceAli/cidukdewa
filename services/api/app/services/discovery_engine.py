@@ -23,9 +23,10 @@ from bs4 import BeautifulSoup
 from ..config import get_settings
 from ..db import connect, new_id, rows_to_dicts, utcnow
 from ..security.safe_fetch import safe_get
+from .signals import INSTITUTION_SUFFIXES
 from .candidates import IntakeError, add_candidate
 from .discovery_settings import DEFAULT_ADAPTERS, get_discovery_settings
-from .links import script_urls, sequence_neighbors
+from .links import head_links, script_urls, sequence_neighbors
 
 USER_AGENT = "CidukDewaDiscovery/0.1 (+https://cidukdewa.local; public-signal discovery)"
 # Some gambling pages serve an empty shell to unknown agents; mirror hunting uses a
@@ -74,13 +75,40 @@ _FETCHER_NAMES = {
     "crtsh": "fetch_crtsh",
     "mirrors": "fetch_mirrors",
     "sequence": "fetch_sequence",
+    # hunters.py
+    "tldswap": "fetch_tldswap",
+    "archive": "fetch_archive",
+    "urlscan": "fetch_urlscan",
+    "telegram": "fetch_telegram",
+    "subdomains": "fetch_subdomains",
+    "pinjol": "fetch_pinjol",
+    "investasi": "fetch_investasi",
+    "lowongan": "fetch_lowongan",
+    "obat": "fetch_obat",
+    "phishing": "fetch_phishing",
+    "phishdb": "fetch_phishdb",
 }
 
 # Keywords queried against Certificate Transparency logs. Gambling operators buy
 # fresh domains constantly; new TLS certificates reveal them within minutes.
-CRTSH_KEYWORDS = ["gacor", "maxwin", "togel", "slot88", "slot777", "sbobet", "toto", "judi"]
+# Each run queries CRTSH_PER_RUN of them: learned brand names first, then a rotating
+# sample of this pool, so successive runs cover different keywords.
+CRTSH_KEYWORDS = [
+    "gacor", "maxwin", "togel", "slot88", "slot777", "sbobet", "toto", "judi", "slotgacor",
+    "rtpslot", "rtplive", "linkalternatif", "bandartogel", "situsslot", "mahjong", "scatter",
+    "olympus", "zeus", "pragmatic", "pgsoft", "jackpot", "casino", "kasino", "poker", "domino",
+    "parlay", "sabung", "judibola", "taruhan", "hoki", "jepe", "wdcepat", "depopulsa", "toto4d",
+    "togel4d", "slotdana", "slotpulsa", "akunpro", "slotthai", "situsgacor",
+]
+CRTSH_PER_RUN = 10
 SNOWBALL_MIN_SCORE = 30
 SNOWBALL_MAX_PER_PAGE = 25
+# Links a page declares about itself (redirects, canonical/amphtml, og:url): no
+# keyword needed, they name the operator's real domain.
+TRUSTED_LINK_KINDS = {"script", "meta-refresh", "amphtml", "canonical", "og:url", "alternate", "cert-san"}
+# Bounded follow-up: a strong page's newest leads are inspected too (one extra hop).
+SNOWBALL_CHAIN_MIN_SCORE = 50
+SNOWBALL_CHAIN_PER_PAGE = 3
 
 
 def _split(value) -> list[str]:
@@ -182,9 +210,23 @@ def fetch_search(config: dict) -> list[dict]:
     if not api_key:
         raise RuntimeError("Search API key belum diatur")
     items: list[dict] = []
-    for query in config["queries"][:10]:
+    queries = list(config["queries"])
+    per_run = _to_int(os.getenv("SEARCH_QUERIES_PER_RUN"), 12)
+    if len(queries) > per_run:  # rotate: every run covers a different sample
+        queries = random.sample(queries, per_run)
+    for query in queries:
         results: list[tuple[str, str, str]] = []
-        if provider == "serpapi":
+        if provider == "brave":
+            resp = httpx.get(
+                "https://api.search.brave.com/res/v1/web/search",
+                params={"q": query, "country": "ID", "search_lang": "id", "count": 20},
+                headers={"X-Subscription-Token": api_key, "Accept": "application/json", "User-Agent": USER_AGENT},
+                timeout=config["timeout"],
+            )
+            resp.raise_for_status()
+            for row in resp.json().get("web", {}).get("results", []):
+                results.append((row.get("url", ""), row.get("title", ""), row.get("description", "")))
+        elif provider == "serpapi":
             resp = httpx.get(
                 "https://serpapi.com/search.json",
                 params={"engine": "google", "q": query, "num": 20, "gl": "id", "hl": "id", "api_key": api_key},
@@ -266,21 +308,27 @@ def fetch_seed(config: dict) -> list[dict]:
 
 def fetch_crtsh(config: dict) -> list[dict]:
     """New domains from Certificate Transparency logs (crt.sh, no account needed)."""
-    keywords = config.get("crtsh_keywords") or CRTSH_KEYWORDS
+    keywords = config.get("crtsh_keywords") or crtsh_keywords_for_run(config.get("brand_stems", []))
     since = datetime.now(UTC) - timedelta(days=int(config.get("crtsh_days", 14)))
     found: dict[str, str] = {}
     errors: list[str] = []
-    for keyword in keywords[:8]:
+    failures_in_row = 0
+    for keyword in keywords[:CRTSH_PER_RUN]:
+        if failures_in_row >= 3:
+            errors.append("berhenti: crt.sh sedang down (3 kegagalan beruntun)")
+            break
         try:
             resp = httpx.get(
                 f"https://crt.sh/?q={quote('%' + keyword + '%')}&output=json&exclude=expired",
                 headers={"User-Agent": USER_AGENT},
-                timeout=max(30, config["timeout"]),
+                timeout=max(25, config["timeout"]),
             )
             resp.raise_for_status()
             rows = resp.json()
+            failures_in_row = 0
         except Exception as exc:  # noqa: BLE001 - crt.sh is frequently overloaded
             errors.append(f"{keyword}: {str(exc)[:80]}")
+            failures_in_row += 1
             continue
         for row in rows:
             issued = str(row.get("not_before") or row.get("entry_timestamp") or "")
@@ -294,7 +342,8 @@ def fetch_crtsh(config: dict) -> list[dict]:
                 host = name.strip().lower().lstrip("*.").rstrip(".")
                 if not host or "." not in host or _blocked(host) or host in found:
                     continue
-                if not (_matches_tld(host, config["tlds"]) or _keyword_hit(host, config["keywords"])):
+                if not (_matches_tld(host, config["tlds"]) or _keyword_hit(host, config["keywords"])
+                        or keyword in host):
                     continue
                 found[host] = issued[:10]
     if not found and errors:
@@ -304,17 +353,29 @@ def fetch_crtsh(config: dict) -> list[dict]:
             for host, day in newest]
 
 
+def crtsh_keywords_for_run(stems: list[str]) -> list[str]:
+    """Up to half learned brand stems, the rest a random sample of the pool."""
+    brands = random.sample(stems, min(len(stems), CRTSH_PER_RUN // 2))
+    pool = [k for k in CRTSH_KEYWORDS if k not in brands]
+    return brands + random.sample(pool, min(len(pool), CRTSH_PER_RUN - len(brands)))
+
+
 _META_REFRESH = re.compile(r"""http-equiv=["']?refresh["']?[^>]*?url=['"]?([^"'>\s]+)""", re.IGNORECASE)
 
 
 def _mirror_leads(blocked: str, config: dict) -> list[dict]:
     """Open one recently blocked gambling domain and collect where it points now."""
+    from ..security import doh
+    from ..security.ssrf import default_resolver
+
     leads: list[dict] = []
+    # Blocked domains resolve to the ISP block page inside Indonesia: read them via DoH.
+    resolver = doh.doh_resolver if doh.enabled() else default_resolver
     try:
         with httpx.Client(headers={"User-Agent": BROWSER_UA}, timeout=12) as client:
             fetched = safe_get(
                 f"https://{blocked}/", client=client, max_redirects=5, max_bytes=1_500_000,
-                deadline_seconds=20,
+                deadline_seconds=20, resolver=resolver,
             )
     except Exception:  # noqa: BLE001 - dead or unsafe domains are skipped
         return leads
@@ -334,6 +395,8 @@ def _mirror_leads(blocked: str, config: dict) -> list[dict]:
     for script_url in script_urls(html):
         targets.append((script_url, "meta-refresh"))  # treated like a redirect
     soup = BeautifulSoup(html, "html.parser")
+    for url, kind in head_links(soup, fetched.final_url):
+        targets.append((url, kind))
     for anchor in soup.find_all("a", href=True)[:300]:
         text = " ".join(anchor.get_text(" ", strip=True).split())[:80]
         targets.append((urljoin(fetched.final_url, anchor["href"]), text))
@@ -346,7 +409,7 @@ def _mirror_leads(blocked: str, config: dict) -> list[dict]:
         reg = host if host in PATH_HOSTS else _registrable(host)
         if reg in seen:
             continue
-        if text != "meta-refresh" and not _keyword_hit(f"{url} {text}", keywords):
+        if text not in TRUSTED_LINK_KINDS and not _keyword_hit(f"{url} {text}", keywords):
             continue
         lead = _lead_url(url)
         if not lead:
@@ -370,11 +433,16 @@ def fetch_mirrors(config: dict) -> list[dict]:
     if not pool:
         raise RuntimeError("Indeks TrustPositif belum siap (daftar domain terbaru belum ada)")
     newest = pool[-1500:]
-    sample = random.sample(newest, min(int(config.get("mirror_sample", 16)), len(newest)))
+    sample = random.sample(newest, min(int(config.get("mirror_sample", 24)), len(newest)))
     items: list[dict] = []
-    with ThreadPoolExecutor(max_workers=8) as executor:
+    with ThreadPoolExecutor(max_workers=12) as executor:
         for leads in executor.map(lambda d: _mirror_leads(d, config), sample):
             items.extend(leads)
+    # One lead per URL; several blocked sites often point at the same new mirror.
+    unique: dict[str, dict] = {}
+    for it in items:
+        unique.setdefault(it["url"], it)
+    items = list(unique.values())
     # Prefer leads that are not blocked yet; they are the reachable ones.
     items.sort(key=lambda it: trustpositif.lookup(_host(it["url"])) == "blocked")
     return items[: config["max_items"]]
@@ -454,6 +522,7 @@ def snowball_links(
     own = from_host if from_host in PATH_HOSTS else _registrable(from_host)
     seen_hosts: set[str] = set()
     added = 0
+    new_ids: list[str] = []
     source_id = _source_id(conn, "Snowball (tautan dari situs mencurigakan)")
     for link in link_items:
         url = link.get("url", "")
@@ -462,7 +531,9 @@ def snowball_links(
             continue
         # A link hub page (linktr.ee/brand) exists only to list the operator's
         # sites, so every outbound link counts there.
-        if not hub and link.get("text") != "script" and not _keyword_hit(f"{url} {link.get('text', '')}", keywords):
+        if not hub and link.get("text") not in TRUSTED_LINK_KINDS and not _keyword_hit(
+            f"{url} {link.get('text', '')}", keywords
+        ):
             continue
         root = _lead_url(url)
         if not root:
@@ -477,27 +548,100 @@ def snowball_links(
             continue
         if not result.get("deduplicated"):
             added += 1
+            new_ids.append(result["id"])
         if len(seen_hosts) >= SNOWBALL_MAX_PER_PAGE:
             break
     conn.commit()
+    if new_ids and (hub or (scored or {}).get("score", 0) >= SNOWBALL_CHAIN_MIN_SCORE):
+        _chain_inspect(workspace_id, from_candidate_id, new_ids[:SNOWBALL_CHAIN_PER_PAGE])
     return added
 
 
+# candidate_id -> hop count of leads queued by the snowball chain (process-local).
+_HOPS: dict[str, int] = {}
+_HOPS_LOCK = threading.Lock()
+_CHAIN_SLOTS = threading.BoundedSemaphore(2)
+
+
+def _chain_inspect(workspace_id: str, parent_id: str, ids: list[str]) -> None:
+    """Inspect a strong page's newest leads too, at most SNOWBALL_DEPTH hops deep."""
+    if os.getenv("SNOWBALL_CHAIN", "1").strip().lower() in {"0", "false", "no", "off"}:
+        return
+    depth = _to_int(os.getenv("SNOWBALL_DEPTH"), 1)
+    with _HOPS_LOCK:
+        hop = _HOPS.get(parent_id, 0) + 1
+        if hop > depth:
+            return
+        for cid in ids:
+            _HOPS[cid] = hop
+        while len(_HOPS) > 5000:
+            _HOPS.pop(next(iter(_HOPS)))
+
+    def worker() -> None:
+        from . import inspection
+
+        with _CHAIN_SLOTS:
+            conn = connect()
+            try:
+                for cid in ids:
+                    try:
+                        inspection.inspect_candidate(conn, workspace_id, cid)
+                    except Exception:  # noqa: BLE001 - recorded per candidate
+                        continue
+            finally:
+                conn.close()
+
+    threading.Thread(target=worker, daemon=True).start()
+
+
+def _fetcher(adapter: str):
+    from . import hunters
+
+    name = _FETCHER_NAMES.get(adapter)
+    if not name:
+        return None
+    return globals().get(name) or getattr(hunters, name, None)
+
+
 def _collect(cfg: dict, adapters: list[str]) -> tuple[list[dict], dict]:
-    items: list[dict] = []
+    """Run adapters in parallel (each is network-bound and failure-isolated);
+    results keep the configured adapter order."""
+    from concurrent.futures import ThreadPoolExecutor
+
     stats: dict = {}
+    runnable = []
     for adapter in adapters:
-        fn_name = _FETCHER_NAMES.get(adapter)
-        fn = globals().get(fn_name) if fn_name else None
+        fn = _fetcher(adapter)
         if fn is None:
             stats[adapter] = {"error": "adapter tidak dikenal"}
-            continue
+        else:
+            runnable.append((adapter, fn))
+
+    progress = cfg.get("on_progress")
+
+    def run(adapter, fn):
+        started = time.monotonic()
         try:
-            result = fn(cfg)
-            stats[adapter] = {"found": len(result)}
-            items.extend(result)
+            out = fn(cfg), None, time.monotonic() - started
         except Exception as exc:  # noqa: BLE001 - isolate adapter failures
-            stats[adapter] = {"error": str(exc)[:300]}
+            out = [], str(exc)[:300], time.monotonic() - started
+        if progress:
+            try:
+                progress(adapter, len(out[0]), out[1])
+            except Exception:  # noqa: BLE001 - a progress hook must never break a scan
+                pass
+        return out
+
+    items: list[dict] = []
+    with ThreadPoolExecutor(max_workers=max(1, len(runnable))) as executor:
+        futures = [(adapter, executor.submit(run, adapter, fn)) for adapter, fn in runnable]
+        for adapter, future in futures:
+            result, error, seconds = future.result()
+            if error:
+                stats[adapter] = {"error": error, "seconds": round(seconds, 1)}
+            else:
+                stats[adapter] = {"found": len(result), "seconds": round(seconds, 1)}
+                items.extend(result)
     return items, stats
 
 
@@ -546,6 +690,33 @@ def run_scan(
     base = get_discovery_settings(conn, workspace_id)
     overrides = overrides or {}
     adapters = overrides.get("adapters") or base["adapters"] or DEFAULT_ADAPTERS
+    known_hosts = [
+        r["hostname"] for r in conn.execute(
+            "SELECT hostname FROM candidates WHERE workspace_id = ? AND (lifecycle_status IN"
+            " ('HUMAN_APPROVED','READY_TO_SUBMIT','SUBMITTED') OR validity IN ('VALID','BLOCKED_ID'))"
+            " ORDER BY updated_at DESC LIMIT 300",
+            (workspace_id,),
+        ).fetchall()
+    ]
+    valid_domains = [
+        r["d"] for r in conn.execute(
+            "SELECT COALESCE(registrable_domain, hostname) AS d, MAX(updated_at) AS u FROM candidates"
+            " WHERE workspace_id = ? AND validity IN ('VALID','BLOCKED_ID') GROUP BY d ORDER BY u DESC LIMIT 400",
+            (workspace_id,),
+        ).fetchall()
+    ]
+    known_all_hosts = {
+        r["hostname"] for r in conn.execute("SELECT hostname FROM candidates WHERE workspace_id = ?", (workspace_id,))
+    }
+    telegram_channels = [
+        r["value"] for r in conn.execute(
+            "SELECT value, MAX(observed_at) AS seen FROM fingerprints WHERE workspace_id = ? AND kind = 'telegram'"
+            " GROUP BY value ORDER BY seen DESC LIMIT 80", (workspace_id,),
+        ).fetchall()
+    ]
+    from . import hunters, trustpositif
+
+    brands = hunters.learn_brands(known_hosts, trustpositif.recent_gambling()[-1500:])
     cfg = {
         "adapters": adapters,
         "queries": _split(overrides.get("queries")) or base["queries"],
@@ -558,13 +729,24 @@ def run_scan(
         "keywords": _split(overrides.get("keywords")) or _split(settings.discovery_keywords),
         "max_items": max(1, min(_to_int(overrides.get("max_items"), settings.discovery_max_items), 200)),
         "timeout": 20,
-        "known_hosts": [
-            r["hostname"] for r in conn.execute(
-                "SELECT hostname FROM candidates WHERE workspace_id = ? AND lifecycle_status IN"
-                " ('HUMAN_APPROVED','READY_TO_SUBMIT','SUBMITTED') ORDER BY updated_at DESC LIMIT 200",
-                (workspace_id,),
-            ).fetchall()
-        ],
+        "known_hosts": known_hosts,
+        "brands": brands,
+        "brand_stems": hunters.brand_stems(brands),
+        "mirror_sample": _to_int(os.getenv("MIRROR_SAMPLE"), 24),
+        "sequence_budget": _to_int(os.getenv("SEQUENCE_BUDGET"), 360),
+        "tldswap_budget": _to_int(os.getenv("TLDSWAP_BUDGET"), 480),
+        "archive_pages": _to_int(os.getenv("ARCHIVE_PAGES_PER_SUFFIX"), 5),
+        "archive_days": _to_int(os.getenv("ARCHIVE_DAYS"), 0),
+        "archive_deadline": _to_int(os.getenv("ARCHIVE_DEADLINE_SECONDS"), 90),
+        "archive_suffixes": hunters.env_list("ARCHIVE_SUFFIXES"),
+        "urlscan_api_key": settings.urlscan_api_key,
+        "telegram_channels": hunters.env_list("TELEGRAM_CHANNELS") + telegram_channels,
+        "urlscan_query": os.getenv("URLSCAN_QUERY", ""),
+        "valid_domains": valid_domains,
+        "known_all_hosts": known_all_hosts,
+        "subdomain_bases": _to_int(os.getenv("SUBDOMAIN_BASES"), 12),
+        "subdomain_budget": _to_int(os.getenv("SUBDOMAIN_BUDGET"), 600),
+        "on_progress": overrides.get("on_progress"),
     }
     auto_inspect = overrides.get("auto_inspect")
     if auto_inspect is None:
@@ -582,8 +764,11 @@ def run_scan(
 
     seen: set[str] = set()
     unique: list[dict] = []
+    only_institutions = bool(overrides.get("only_institutions"))
     for item in items:
         url = item.get("url")
+        if only_institutions and not _host(url or "").endswith(INSTITUTION_SUFFIXES):
+            continue  # "government & education sites" hunt: keep only those hosts
         if url and url not in seen:
             seen.add(url)
             unique.append(item)
@@ -635,6 +820,7 @@ def run_scan(
         "duplicates": duplicates,
         "auto_inspect": bool(auto_inspect),
         "stats": stats,
+        "created_ids": created,
     }
 
 
@@ -657,11 +843,22 @@ def adapter_status(cfg: dict) -> list[dict]:
     return [
         {"key": "urlhaus", "name": "URLhaus", "enabled": bool(cfg.get("urlhaus_has_key")), "note": "Butuh Auth-Key URLhaus." if not cfg.get("urlhaus_has_key") else "Aktif. Feed malware publik, disaring ke target Indonesia."},
         {"key": "openphish", "name": "OpenPhish", "enabled": True, "note": "Feed phishing publik, disaring ke target Indonesia."},
-        {"key": "search", "name": "Pencarian terarah", "enabled": bool(cfg.get("has_api_key")), "note": "Butuh API key SerpAPI, Bing, atau Google CSE." if not cfg.get("has_api_key") else "Aktif. Menjalankan query kata kunci."},
+        {"key": "search", "name": "Pencarian terarah", "enabled": bool(cfg.get("has_api_key")), "note": "Butuh API key Brave, SerpAPI, Bing, atau Google CSE." if not cfg.get("has_api_key") else "Aktif. Menjalankan query kata kunci."},
         {"key": "seed", "name": "Seed crawler", "enabled": True, "note": "Mengikuti tautan publik dari seed yang Anda tentukan."},
         {"key": "crtsh", "name": "Certificate Transparency (crt.sh)", "enabled": True, "note": "Domain baru dari log sertifikat TLS. Tanpa akun."},
         {"key": "mirrors", "name": "Mirror Hunter", "enabled": True, "note": "Membuka situs judi yang baru diblokir Komdigi dan mengambil domain cadangan barunya. Tanpa akun."},
         {"key": "sequence", "name": "Tebak nomor seri", "enabled": True, "note": "toto78042 → toto78043: mencoba nomor berikutnya lewat DNS, buang yang sudah diblokir. Tanpa akun."},
+        {"key": "tldswap", "name": "Lompat TLD", "enabled": True, "note": "Brand yang sama di TLD lain (brand.com → brand.xyz, .vip, .site ...), dicek lewat DNS. Tanpa akun."},
+        {"key": "archive", "name": "Arsip web situs institusi", "enabled": True, "note": "Menyapu indeks Wayback Machine .go.id/.ac.id/.sch.id/.desa.id untuk halaman slot yang disusupkan. Tanpa akun."},
+        {"key": "telegram", "name": "Kanal Telegram publik", "enabled": True, "note": "Membaca pratinjau publik t.me/s/<kanal> yang ditautkan situs judol, mengambil link alternatif terbaru. Tanpa akun."},
+        {"key": "urlscan", "name": "urlscan.io", "enabled": bool(cfg.get("urlscan_has_key")), "note": "Aktif. Halaman berjudul judi yang dipindai publik 3 hari terakhir." if cfg.get("urlscan_has_key") else "Butuh URLSCAN_API_KEY (akun gratis)."},
+        {"key": "subdomains", "name": "Subdomain Hunter", "enabled": True, "note": "Subdomain aktif dari situs VALID (wl2., m., amp. ...) lewat log sertifikat dan DNS. Tiap subdomain = entri terpisah. Tanpa akun."},
+        {"key": "pinjol", "name": "Pemburu pinjol ilegal", "enabled": True, "note": "Domain baru bernama pinjol/dana cepat dari log sertifikat, kecuali yang terdaftar OJK. Tanpa akun."},
+        {"key": "phishing", "name": "Pemburu phishing", "enabled": True, "note": "Domain baru yang meniru bank/e-wallet Indonesia (BCA, BRI, DANA ...), kecuali domain resminya. Tanpa akun."},
+        {"key": "investasi", "name": "Pemburu investasi ilegal", "enabled": True, "note": "Domain baru bernama robot trading/profit harian dari log sertifikat, kecuali platform berizin OJK/Bappebti. Tanpa akun."},
+        {"key": "lowongan", "name": "Pemburu lowongan palsu", "enabled": True, "note": "Domain baru bernama kerja online/tugas berbayar, kecuali portal lowongan resmi. Tanpa akun."},
+        {"key": "obat", "name": "Pemburu obat ilegal", "enabled": True, "note": "Domain baru penjual obat aborsi/obat keras tanpa resep, kecuali apotek berizin. Tanpa akun."},
+        {"key": "phishdb", "name": "Phishing.Database", "enabled": True, "note": "Feed phishing publik harian, disaring ke target Indonesia. Tanpa akun."},
         {"key": "manual", "name": "Manual / CSV", "enabled": True, "note": "Tetap tersedia sebagai cadangan."},
     ]
 
@@ -692,14 +889,47 @@ def scheduled_workspaces(conn: sqlite3.Connection) -> list[tuple[str, int]]:
             "SELECT workspace_id, enabled, interval_minutes FROM workspace_discovery_settings"
         ).fetchall()
     }
+    contest = contest_interval()
     for ws in conn.execute("SELECT id FROM workspaces").fetchall():
         row = saved.get(ws["id"])
         if row is not None:
-            if row["enabled"] and int(row["interval_minutes"] or 0) > 0:
-                out.append((ws["id"], int(row["interval_minutes"])))
-        elif settings.discovery_enabled and settings.discovery_interval_minutes > 0:
-            out.append((ws["id"], settings.discovery_interval_minutes))
+            interval = int(row["interval_minutes"] or 0)
+            if row["enabled"] and (interval > 0 or contest):
+                out.append((ws["id"], min(i for i in (interval, contest) if i) if contest else interval))
+        elif settings.discovery_enabled and (settings.discovery_interval_minutes > 0 or contest):
+            base = settings.discovery_interval_minutes
+            out.append((ws["id"], min(i for i in (base, contest) if i) if contest else base))
     return out
+
+
+def contest_interval(now: datetime | None = None) -> int:
+    """During the contest's submission window every enabled workspace scans at least
+    every CONTEST_INTERVAL_MINUTES (default 10): new links are worth most early, before
+    another team claims them. 0 outside the window."""
+    now = now or datetime.now(UTC)
+    try:
+        start = datetime.fromisoformat(os.getenv("CONTEST_START", "2026-12-05T17:00:00+00:00"))
+        end = datetime.fromisoformat(os.getenv("CONTEST_END", "2026-12-06T17:00:00+00:00"))
+    except ValueError:
+        return 0
+    if not (start - timedelta(hours=2) <= now < end):
+        return 0
+    return max(1, _to_int(os.getenv("CONTEST_INTERVAL_MINUTES"), 10))
+
+
+def _keep_fresh(conn: sqlite3.Connection) -> None:
+    """Re-inspect a few VALID sites older than 20 h, so packages keep a fresh found_at
+    and sites that died or got blocked drop out before anyone reports them."""
+    if os.getenv("HUNT_KEEP_FRESH", "1").strip().lower() in {"0", "false", "no", "off"}:
+        return
+    from . import inspection, ready
+
+    for ws in conn.execute("SELECT id FROM workspaces").fetchall():
+        for cid in ready.stale_valid(conn, ws["id"], limit=_to_int(os.getenv("HUNT_FRESH_PER_MINUTE"), 3)):
+            try:
+                inspection.inspect_candidate(conn, ws["id"], cid)
+            except Exception:  # noqa: BLE001
+                continue
 
 
 def start_scheduler() -> None:
@@ -720,6 +950,7 @@ def start_scheduler() -> None:
                         last_iso = last[0] if last else None
                         if _due(last_iso, interval):
                             run_scan(conn, workspace_id, None, trigger="schedule")
+                    _keep_fresh(conn)
                 finally:
                     conn.close()
             except Exception:  # noqa: BLE001 - scheduler must not crash the app

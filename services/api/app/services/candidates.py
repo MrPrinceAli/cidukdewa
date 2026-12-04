@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 
 from ..db import audit, new_id, row_to_dict, rows_to_dicts, utcnow
 from . import signals, trustpositif
+from .domains import registrable
 
 # Once a human approved a candidate (or it went to the organizer), automated steps
 # such as re-inspection or AI analysis must never move it back in the lifecycle.
@@ -100,12 +101,13 @@ def add_candidate(
            (id, workspace_id, original_url, normalized_input_url, hostname, category,
             lifecycle_status, first_seen_at, last_seen_at, created_by, created_at, updated_at,
             signal_score, signal_category, signal_hits, institution_compromise,
-            trustpositif_status, trustpositif_checked_at)
-           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            trustpositif_status, trustpositif_checked_at, registrable_domain)
+           VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
         (
             cid, workspace_id, url.strip(), normalized, host, None, "DISCOVERED", now, now,
             user_id, now, now, pre["score"], pre["category"], json.dumps(pre["hits"]),
             1 if pre["institution_compromise"] else 0, trustpositif.lookup(host), now,
+            registrable(host),
         ),
     )
     if source_id:

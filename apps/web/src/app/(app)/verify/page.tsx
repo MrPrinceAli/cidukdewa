@@ -32,7 +32,10 @@ const CATEGORIES: { value: string; id: string; en: string }[] = [
   { value: "ONLINE_GAMBLING", id: "Judi online", en: "Online gambling" },
   { value: "ILLEGAL_FINANCIAL_SERVICE_SUSPECTED", id: "Pinjol / keuangan ilegal", en: "Illegal lending / finance" },
   { value: "PHISHING", id: "Phishing", en: "Phishing" },
-  { value: "DIGITAL_SCAM", id: "Penipuan / investasi bodong", en: "Scam / fake investment" },
+  { value: "DIGITAL_SCAM", id: "Penipuan", en: "Scam" },
+  { value: "ILLEGAL_INVESTMENT", id: "Investasi ilegal", en: "Illegal investment" },
+  { value: "JOB_SCAM", id: "Lowongan palsu", en: "Fake job" },
+  { value: "ILLEGAL_DRUGS", id: "Obat ilegal", en: "Illegal drugs" },
   { value: "OTHER_SUSPICIOUS_ACTIVITY", id: "Lainnya", en: "Other" },
 ];
 

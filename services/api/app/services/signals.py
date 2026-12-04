@@ -32,9 +32,30 @@ _CATEGORIES: dict[str, list[tuple[str, int]]] = {
         (r"update\s*data", 6), (r"(?:bca|bri|bni|mandiri|dana|ovo|gopay)\s*(?:login|verifikasi)", 12),
     ],
     "DIGITAL_SCAM": [
-        (r"profit\s*(?:harian|per\s*hari)", 12), (r"robot\s*trading", 12), (r"investasi\s*(?:aman|pasti)", 10),
-        (r"double\s*dana", 14), (r"passive\s*income", 6), (r"return\s*\d+\s*%", 10),
-        (r"arisan\s*online", 8), (r"giveaway", 4),
+        (r"arisan\s*online", 8), (r"giveaway", 4), (r"hadiah\s*langsung", 6), (r"undian\s*berhadiah", 8),
+        (r"transfer\s*(?:biaya|ongkir)\s*(?:dulu|terlebih)", 10),
+    ],
+    # Illegal investment: unlicensed robot trading / forex / crypto, Ponzi schemes (OJK, Satgas PASTI, Bappebti).
+    "ILLEGAL_INVESTMENT": [
+        (r"profit\s*(?:harian|per\s*hari|tetap)", 12), (r"robot\s*trading", 12), (r"investasi\s*(?:aman|pasti|tanpa\s*risiko)", 10),
+        (r"double\s*dana", 14), (r"passive\s*income", 6), (r"return\s*\d+\s*%", 10), (r"jaminan\s*profit", 12),
+        (r"bonus\s*(?:referral|sponsor)", 8), (r"paket\s*investasi", 8), (r"binary\s*option", 12),
+        (r"(?:cloud\s*)?mining\s*(?:profit|harian)", 10), (r"profit\s*\d+\s*%", 10), (r"withdraw\s*(?:harian|setiap\s*hari)", 8),
+    ],
+    # Fake jobs and "task" scams: paid likes/reviews that end in a deposit.
+    "JOB_SCAM": [
+        (r"kerja\s*(?:online|dari\s*rumah)\s*(?:dibayar|gaji)", 12), (r"dibayar\s*per\s*(?:tugas|like|video|klik)", 14),
+        (r"komisi\s*per\s*(?:tugas|order)", 12), (r"like\s*(?:dan|&)\s*(?:subscribe|follow)\s*dibayar", 14),
+        (r"(?:like|tonton)\s*video\s*dibayar", 14), (r"tugas\s*(?:harian|online)\s*(?:dibayar|komisi)", 12),
+        (r"(?:deposit|top\s*up)\s*(?:untuk\s*)?(?:aktivasi|membuka)\s*(?:tugas|akun\s*kerja)", 14),
+        (r"gaji\s*(?:harian|per\s*hari)\s*rp", 8), (r"freelance\s*(?:like|rating|review)", 10),
+    ],
+    # Prescription-only and banned drugs sold without a licence (BPOM / UU Kesehatan).
+    "ILLEGAL_DRUGS": [
+        (r"cytotec|misoprostol|gastrul", 16), (r"obat\s*(?:aborsi|penggugur(?:\s*kandungan)?|telat\s*bulan)", 16),
+        (r"tramadol", 10), (r"(?:trihex|hexymer|riklona|alprazolam|xanax|dumolid|calmlet)", 12),
+        (r"tanpa\s*resep(?:\s*dokter)?", 6), (r"jual\s*obat\s*(?:keras|daftar\s*g)", 12), (r"pil\s*koplo|double\s*y", 12),
+        (r"(?:cod|kirim)\s*(?:aman|rahasia|tertutup)", 6), (r"obat\s*kuat\s*(?:asli|herbal)", 4),
     ],
 }
 

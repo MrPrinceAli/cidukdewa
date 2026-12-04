@@ -1,445 +1,223 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { AlertTriangle, Check, Play, RefreshCw, Save, ShieldCheck } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { ArrowRight, Building2, Globe2, Play, Square } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
-import type { DiscoveryScanResult, DiscoveryStatus, Source } from "@/lib/types";
+import type { HuntJob } from "@/lib/types";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { Select } from "@/components/ui/select";
-import { Field } from "@/components/ui/label";
-import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
+import { Badge } from "@/components/ui/badge";
 import { useLang } from "@/lib/i18n";
+import { DewaChase } from "@/components/dewa-chase";
 
-const ADAPTERS = [
-  { key: "urlhaus", id: "URLhaus", en: "URLhaus", idNote: "Feed malware publik", enNote: "Public malware feed" },
-  { key: "openphish", id: "OpenPhish", en: "OpenPhish", idNote: "Feed phishing publik", enNote: "Public phishing feed" },
-  { key: "search", id: "Pencarian terarah", en: "Targeted search", idNote: "Butuh API key", enNote: "API key required" },
-  { key: "seed", id: "Seed crawler", en: "Seed crawler", idNote: "Ikuti tautan publik", enNote: "Follow public links" },
+const SCOPES = [
+  { key: "all" as const, icon: Globe2, id: "Semua situs", en: "All sites", idNote: "Domain ilegal di mana saja, sesuai kategori", enNote: "Illegal domains anywhere, by category" },
+  { key: "gov" as const, icon: Building2, id: "Situs pemerintah & kampus", en: "Government & campus sites", idNote: ".go.id, .ac.id, .sch.id, .desa.id yang disusupi", enNote: "Hijacked .go.id, .ac.id, .sch.id, .desa.id" },
 ];
+const CATEGORIES = [
+  { key: "judol", id: "Judi online", en: "Online gambling" },
+  { key: "pinjol", id: "Pinjol ilegal", en: "Illegal lending" },
+  { key: "scam", id: "Phishing & penipuan", en: "Phishing & scams" },
+  { key: "investasi", id: "Investasi ilegal", en: "Illegal investment" },
+  { key: "lowongan", id: "Lowongan palsu", en: "Fake jobs" },
+  { key: "obat", id: "Obat ilegal", en: "Illegal drugs" },
+];
+const ALL_CATS = CATEGORIES.map((c) => c.key);
+const PRESETS = [10, 20, 50, 100];
+const CAT_LABEL: Record<string, string> = {
+  ONLINE_GAMBLING: "Judol", ILLEGAL_FINANCIAL_SERVICE_SUSPECTED: "Pinjol", PHISHING: "Phishing", DIGITAL_SCAM: "Scam",
+  ILLEGAL_INVESTMENT: "Investasi", JOB_SCAM: "Lowongan", ILLEGAL_DRUGS: "Obat",
+};
 
 export default function DiscoveryPage() {
   const { t } = useLang();
   const L = (id: string, en: string) => t(id, en);
-  const [status, setStatus] = useState<DiscoveryStatus | null>(null);
-  const [sources, setSources] = useState<Source[]>([]);
+  const [scope, setScope] = useState<"all" | "gov">("all");
+  const [cats, setCats] = useState<string[]>(["judol"]);
+  const [target, setTarget] = useState(20);
+  const [job, setJob] = useState<HuntJob | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<DiscoveryScanResult | null>(null);
+  const logRef = useRef<HTMLDivElement>(null);
 
-  const [adapters, setAdapters] = useState<string[]>(["mirrors", "sequence", "crtsh", "openphish", "urlhaus", "search", "seed"]);
-  const [keywords, setKeywords] = useState("");
-  const [queries, setQueries] = useState("");
-  const [tlds, setTlds] = useState("");
-  const [seeds, setSeeds] = useState("");
-  const [autoInspect, setAutoInspect] = useState(true);
-  const [maxItems, setMaxItems] = useState(60);
+  const running = job?.state === "running" || job?.state === "stopping";
 
-  const [provider, setProvider] = useState("serpapi");
-  const [engineId, setEngineId] = useState("");
-  const [apiKey, setApiKey] = useState("");
-  const [urlhausKey, setUrlhausKey] = useState("");
-  const [interval, setIntervalMin] = useState(0);
-  const [enabled, setEnabled] = useState(true);
-
-  const [manualUrl, setManualUrl] = useState("");
-  const [manualSource, setManualSource] = useState("");
-  const [csv, setCsv] = useState("");
-  const [csvSource, setCsvSource] = useState("");
-
-  function load() {
-    api
-      .discoveryStatus()
-      .then((s) => {
-        setStatus(s);
-        const st = s.settings;
-        setAdapters(st.adapters?.length ? st.adapters : ["mirrors", "sequence", "crtsh", "openphish", "urlhaus", "search", "seed"]);
-        setQueries(st.queries.join(", "));
-        setTlds(st.tlds.join(", "));
-        setSeeds(st.seed_urls.join("\n"));
-        setAutoInspect(st.auto_inspect);
-        setProvider(st.search_provider || "serpapi");
-        setEngineId(st.search_engine_id || "");
-        setIntervalMin(st.interval_minutes || 0);
-        setEnabled(st.enabled);
-      })
-      .catch((e) => setError(e.message));
-    api.sources().then((r) => setSources(r.sources)).catch(() => undefined);
-  }
-
-  useEffect(() => {
-    load();
+  const poll = useCallback(async () => {
+    try {
+      setJob((await api.huntJobStatus()).job);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : String(e));
+    }
   }, []);
 
-  function toggleAdapter(key: string) {
-    setAdapters((prev) => (prev.includes(key) ? prev.filter((a) => a !== key) : [...prev, key]));
-  }
+  useEffect(() => {
+    poll();
+  }, [poll]);
 
-  async function runScan() {
-    setBusy(true);
-    setMsg(null);
+  useEffect(() => {
+    if (!running) return;
+    const id = window.setInterval(poll, 2500);
+    return () => window.clearInterval(id);
+  }, [running, poll]);
+
+  useEffect(() => {
+    logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
+  }, [job?.log.length]);
+
+  const toggleCat = (key: string) =>
+    setCats((cur) => (cur.includes(key) ? cur.filter((c) => c !== key) : [...cur, key]));
+  const allOn = ALL_CATS.every((k) => cats.includes(k));
+  const toggleAll = () => setCats(allOn ? [] : ALL_CATS);
+
+  const start = async () => {
     setError(null);
+    setBusy(true);
     try {
-      const payload: Record<string, unknown> = {
-        adapters,
-        queries,
-        tlds,
-        seed_urls: seeds,
-        auto_inspect: autoInspect,
-        max_items: maxItems,
-        search_provider: provider,
-        search_engine_id: engineId,
-      };
-      if (keywords.trim()) payload.keywords = keywords;
-      if (apiKey.trim()) payload.api_key = apiKey;
-      const res = await api.scanDiscovery(payload);
-      setResult(res);
-      setMsg(L(
-        `Scan selesai. ${res.found} sinyal, ${res.created} kandidat baru, ${res.duplicates} duplikat.`,
-        `Scan complete. ${res.found} signals, ${res.created} new candidates, ${res.duplicates} duplicates.`,
-      ));
-      load();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : L("Scan gagal", "Scan failed"));
+      setJob(await api.huntJobStart({ scope, categories: cats, target }));
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : String(e));
     } finally {
       setBusy(false);
     }
-  }
+  };
 
-  async function saveConfig() {
+  const stop = async () => {
     setBusy(true);
-    setMsg(null);
-    setError(null);
     try {
-      const payload: Record<string, unknown> = {
-        enabled,
-        adapters,
-        queries,
-        tlds,
-        seed_urls: seeds,
-        auto_inspect: autoInspect,
-        interval_minutes: interval,
-        search_provider: provider,
-        search_engine_id: engineId,
-      };
-      if (apiKey.trim()) payload.api_key = apiKey;
-      if (urlhausKey.trim()) payload.urlhaus_api_key = urlhausKey;
-      await api.saveDiscovery(payload);
-      setApiKey("");
-      setUrlhausKey("");
-      setMsg(L("Konfigurasi discovery tersimpan.", "Discovery settings saved."));
-      load();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : L("Gagal menyimpan konfigurasi", "Could not save settings"));
+      setJob((await api.huntJobStop()).job);
     } finally {
       setBusy(false);
     }
-  }
+  };
 
-  async function addManual(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setMsg(null);
-    setError(null);
-    try {
-      await api.addCandidate(manualUrl, manualSource || undefined);
-      setManualUrl("");
-      setMsg(L("Kandidat manual ditambahkan.", "Manual candidate added."));
-      load();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : L("Gagal menambah kandidat", "Could not add candidate"));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function importCsv(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setMsg(null);
-    setError(null);
-    try {
-      const res = await api.importUrls({ csv_text: csv, source_id: csvSource || undefined });
-      setMsg(L(
-        `Import selesai. ${res.accepted} diterima, ${res.rejected.length} ditolak, ${res.duplicates} duplikat.`,
-        `Import complete. ${res.accepted} accepted, ${res.rejected.length} rejected, ${res.duplicates} duplicates.`,
-      ));
-      setCsv("");
-      load();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : L("Gagal import CSV", "CSV import failed"));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const pct = job ? Math.min(100, Math.round((job.valid / Math.max(1, job.target)) * 100)) : 0;
+  const choice = (active: boolean) =>
+    `border px-4 py-3 text-left transition-colors ${active ? "border-foreground bg-foreground text-background" : "border-border hover:border-foreground/50"}`;
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <div className="font-mono text-[10px] uppercase tracking-[0.24em] text-accent">Discovery engine</div>
-          <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight sm:text-4xl">
-            {L("Mesin yang mencari", "The machine searches")}
-          </h1>
-          <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
-            {L(
-              "Nyalakan adapter, tentukan kata kunci dan TLD, lalu jalankan scan. Kandidat masuk dengan asal-usulnya, inspeksi berjalan sendiri, dan Anda hanya membaca bukti.",
-              "Enable adapters, set keywords and TLDs, then run a scan. Candidates arrive with their source, inspection runs on its own, and you focus on the evidence.",
-            )}
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Button variant="default" onClick={load} disabled={busy}>
-            <RefreshCw className="mr-1.5 h-4 w-4" /> {L("Muat ulang", "Refresh")}
-          </Button>
-          <Button variant="primary" onClick={runScan} disabled={busy}>
-            <Play className="mr-1.5 h-4 w-4" /> {L("Jalankan sekarang", "Run now")}
-          </Button>
-        </div>
+      <div>
+        <h1 className="font-display text-2xl font-semibold">{L("1. Discovery", "1. Discovery")}</h1>
+        <p className="mt-1 max-w-3xl text-sm text-muted-foreground">
+          {L(
+            "Pilih mau berburu apa dan berapa banyak, lalu klik Mulai. Situs yang lolos cek otomatis langsung masuk Daftar dan antre di Verify.",
+            "Pick what to hunt and how many, then press Start. Sites that pass the automatic check go straight to All links and wait in Verify.",
+          )}
+        </p>
       </div>
 
-      {msg && <div className="border border-success/40 bg-success/5 px-3 py-2 text-xs text-success">{msg}</div>}
-      {error && <div className="border border-danger/40 bg-danger/5 px-3 py-2 text-xs text-danger">{error}</div>}
+      <Card><CardContent className="space-y-5 pt-5">
+        <section>
+          <p className="mb-2 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{L("Target situs", "Where")}</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {SCOPES.map((s) => (
+              <button key={s.key} disabled={running} onClick={() => setScope(s.key)} className={choice(scope === s.key)}>
+                <span className="flex items-center gap-2 text-sm font-medium"><s.icon className="h-4 w-4" />{L(s.id, s.en)}</span>
+                <span className="mt-0.5 block text-xs opacity-70">{L(s.idNote, s.enNote)}</span>
+              </button>
+            ))}
+          </div>
+          {scope === "gov" && (
+            <p className="mt-2 text-xs text-muted-foreground">
+              {L("Situs pemerintah paling banyak ditemukan lewat pencarian. Isi API key pencarian (Brave/Google) di ", "Government sites are found mostly through search. Add a search API key (Brave/Google) in ")}
+              <Link href="/settings" className="underline">{L("Pengaturan", "Settings")}</Link>.
+            </p>
+          )}
+        </section>
 
-      <div className="grid gap-4 lg:grid-cols-12">
-        <div className="space-y-4 lg:col-span-7">
-          <Card>
-            <CardContent className="pt-4">
-              <div className="mb-3 flex items-center justify-between">
-                <h2 className="font-display text-lg font-semibold">{L("Jalankan scan", "Run a scan")}</h2>
-                <span className="font-mono text-[9px] uppercase tracking-wider text-muted-foreground">
-                  {adapters.length} {L("adapter aktif", "active adapters")}
-                </span>
+        <section>
+          <p className="mb-2 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{L("Kategori (boleh lebih dari satu)", "Categories (pick one or more)")}</p>
+          <div className="flex flex-wrap gap-2">
+            <button disabled={running} onClick={toggleAll} className={`${choice(allOn)} py-2 text-sm font-medium`}>
+              {L("Semua kategori", "All categories")}
+            </button>
+            {CATEGORIES.map((c) => (
+              <button key={c.key} disabled={running} onClick={() => toggleCat(c.key)} className={`${choice(cats.includes(c.key))} py-2 text-sm`}>
+                {L(c.id, c.en)}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        <section>
+          <p className="mb-2 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{L("Jumlah situs valid yang dicari", "How many valid sites to find")}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            {PRESETS.map((n) => (
+              <button key={n} disabled={running} onClick={() => setTarget(n)} className={`${choice(target === n)} py-2 text-sm`}>{n}</button>
+            ))}
+            <Input
+              type="number" min={1} max={500} disabled={running} className="w-24"
+              value={target} onChange={(e) => setTarget(Math.max(1, Math.min(500, Number(e.target.value) || 1)))}
+            />
+          </div>
+        </section>
+
+        <div className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
+          {!running ? (
+            <Button variant="primary" size="lg" onClick={start} disabled={busy || cats.length === 0}>
+              <Play className="h-4 w-4" />{L("Mulai berburu", "Start hunting")}
+            </Button>
+          ) : (
+            <Button variant="danger" size="lg" onClick={stop} disabled={busy || job?.state === "stopping"}>
+              <Square className="h-4 w-4" />{job?.state === "stopping" ? L("Menghentikan...", "Stopping...") : L("Hentikan", "Stop")}
+            </Button>
+          )}
+          {cats.length === 0 && <span className="text-xs text-danger">{L("Pilih minimal satu kategori.", "Pick at least one category.")}</span>}
+          {error && <span className="text-xs text-danger">{error}</span>}
+        </div>
+      </CardContent></Card>
+
+      {job && (
+        <Card><CardContent className="space-y-4 pt-5">
+          {running && <DewaChase fast label={L("Ciduk lagi ngejar dewa...", "Scoop is chasing the gods...")} />}
+
+          <div>
+            <div className="flex items-baseline justify-between gap-3">
+              <p className="font-display text-xl font-semibold">
+                {job.valid} / {job.target} <span className="text-sm font-normal text-muted-foreground">{L("situs valid", "valid sites")}</span>
+              </p>
+              <Badge variant={running ? "info" : job.valid >= job.target ? "green" : "neutral"}>
+                {running ? L("berjalan", "running") : job.reason ?? L("selesai", "done")}
+              </Badge>
+            </div>
+            <div className="mt-2 h-2 w-full bg-border">
+              <div className="h-2 bg-foreground transition-all duration-500" style={{ width: `${pct}%` }} />
+            </div>
+            <p className="mt-2 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+              {L("putaran", "round")} {job.round} · {job.candidates} {L("kandidat", "candidates")} · {job.inspected} {L("dicek", "checked")}
+            </p>
+          </div>
+
+          <div ref={logRef} className="max-h-40 overflow-auto border border-border bg-muted/5 p-2 font-mono text-[11px] leading-relaxed text-muted-foreground">
+            {job.log.length ? job.log.map((line, i) => <div key={i}>{line}</div>) : L("Menyiapkan pemburu...", "Warming up the hunters...")}
+          </div>
+
+          {job.found.length > 0 && (
+            <div>
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm font-medium">{L("Ketemu, sudah antre di Verify", "Found, waiting in Verify")}</p>
+                <div className="flex gap-2">
+                  <Link href="/candidates"><Button size="sm">{L("Lihat Daftar", "All links")}</Button></Link>
+                  <Link href="/verify"><Button size="sm" variant="primary">{L("Ke Verify", "Go to Verify")}<ArrowRight className="h-3.5 w-3.5" /></Button></Link>
+                </div>
               </div>
-
-              <div className="grid gap-2 sm:grid-cols-2">
-                {ADAPTERS.map((a) => {
-                  const checked = adapters.includes(a.key);
-                  return (
-                    <button
-                      key={a.key}
-                      type="button"
-                      onClick={() => toggleAdapter(a.key)}
-                      className={`flex items-center justify-between border px-3 py-2 text-left text-sm transition-colors ${
-                        checked ? "border-foreground bg-foreground text-background" : "border-border bg-card text-muted-foreground hover:border-foreground/40"
-                      }`}
-                    >
-                      <span>
-                        <span className="block font-medium">{L(a.id, a.en)}</span>
-                        <span className={`font-mono text-[9px] uppercase tracking-wider ${checked ? "text-background/60" : "text-muted-foreground"}`}>
-                          {L(a.idNote, a.enNote)}
-                        </span>
-                      </span>
-                      {checked && <Check className="h-4 w-4" />}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                <Field label={L("Kata kunci (pisah koma)", "Keywords (comma-separated)")} htmlFor="kw">
-                  <Input id="kw" value={keywords} onChange={(e) => setKeywords(e.target.value)} placeholder="slot, togel, judi, gacor" />
-                </Field>
-                <Field label={L("TLD (pisah koma)", "TLDs (comma-separated)")} htmlFor="tld">
-                  <Input id="tld" value={tlds} onChange={(e) => setTlds(e.target.value)} placeholder=".id, .co.id, .xyz" />
-                </Field>
-              </div>
-
-              <Field label={L("Query pencarian (pisah koma)", "Search queries (comma-separated)")} htmlFor="queries">
-                <Textarea id="queries" value={queries} onChange={(e) => setQueries(e.target.value)} placeholder={L("situs slot gacor, link alternatif togel", "online betting sites, alternative links")} />
-              </Field>
-
-              <Field label={L("Seed URL (satu per baris)", "Seed URLs (one per line)")} htmlFor="seeds">
-                <Textarea id="seeds" value={seeds} onChange={(e) => setSeeds(e.target.value)} placeholder="https://example.id/links" />
-              </Field>
-
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field label={L("Maksimum kandidat", "Maximum candidates")} htmlFor="max">
-                  <Input id="max" type="number" min={1} max={200} value={maxItems} onChange={(e) => setMaxItems(Number(e.target.value))} />
-                </Field>
-                <label className="flex items-end gap-2 pb-2 text-xs text-muted-foreground">
-                  <input type="checkbox" checked={autoInspect} onChange={(e) => setAutoInspect(e.target.checked)} />
-                  {L("Inspeksi otomatis kandidat baru", "Auto-inspect new candidates")}
-                </label>
-              </div>
-
-              <div className="mt-3 flex flex-wrap gap-2">
-                <Button variant="primary" onClick={runScan} disabled={busy}>
-                  <Play className="mr-1.5 h-4 w-4" /> {busy ? L("Menjalankan...", "Running...") : L("Jalankan discovery", "Run discovery")}
-                </Button>
-                <Button variant="default" onClick={saveConfig} disabled={busy}>
-                  <Save className="mr-1.5 h-4 w-4" /> {L("Simpan konfigurasi", "Save settings")}
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-
-          {result && (
-            <div className="border border-foreground bg-card p-5 text-foreground">
-              <div className="flex items-center justify-between border-b border-foreground/15 pb-3 font-mono text-[9px] uppercase tracking-[0.2em] text-foreground/50">
-                <span>{L("hasil scan", "scan results")} / {result.run_id.slice(0, 8)}</span>
-                <span className="text-accent">{L("selesai", "complete")}</span>
-              </div>
-              <div className="mt-4 grid grid-cols-3 gap-3">
-                {[
-                  { k: L("Sinyal", "Signals"), v: result.found },
-                  { k: L("Kandidat baru", "New candidates"), v: result.created },
-                  { k: L("Duplikat", "Duplicates"), v: result.duplicates },
-                ].map((m) => (
-                  <div key={m.k} className="border border-foreground/15 px-3 py-2">
-                    <div className="font-display text-2xl font-semibold">{m.v}</div>
-                    <div className="font-mono text-[9px] uppercase tracking-wider text-foreground/50">{m.k}</div>
-                  </div>
+              <ul className="divide-y divide-border border border-border">
+                {[...job.found].reverse().map((f) => (
+                  <li key={f.candidate_id} className="flex items-center justify-between gap-3 px-3 py-2">
+                    <Link href={`/candidates/${f.candidate_id}`} className="truncate font-mono text-xs hover:underline">{f.hostname}</Link>
+                    <span className="flex shrink-0 items-center gap-2">
+                      <Badge variant="info">{CAT_LABEL[f.category] ?? f.category}</Badge>
+                      <span className="text-[11px] text-muted-foreground">{L("skor", "score")} {f.score}</span>
+                    </span>
+                  </li>
                 ))}
-              </div>
-              <div className="mt-4 space-y-1 font-mono text-[11px] text-foreground/70">
-                {Object.entries(result.stats)
-                  .filter(([k]) => k !== "_summary")
-                  .map(([k, v]) => {
-                    const s = v as { found?: number; error?: string };
-                    return (
-                      <p key={k}>
-                        <span className="text-accent">$</span> {k}{" "}
-                        {s.error ? <span className="text-danger">error: {s.error}</span> : <span className="text-foreground/50">found {s.found ?? 0}</span>}
-                      </p>
-                    );
-                  })}
-              </div>
+              </ul>
             </div>
           )}
-        </div>
-
-        <div className="space-y-4 lg:col-span-5">
-          <Card>
-            <CardContent className="pt-4">
-              <div className="mb-3 flex items-center justify-between">
-                <h2 className="font-display text-lg font-semibold">{L("Adapter", "Adapters")}</h2>
-                <ShieldCheck className="h-4 w-4 text-muted-foreground" />
-              </div>
-              <div className="space-y-2">
-                {(status?.adapters ?? []).map((a) => (
-                  <div key={a.key} className="border-b border-border pb-2 last:border-0">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-medium">{a.name}</span>
-                      <span className={`font-mono text-[9px] uppercase tracking-wider ${a.enabled ? "text-success" : "text-muted-foreground"}`}>
-                        {a.enabled ? L("aktif", "active") : L("nonaktif", "inactive")}
-                      </span>
-                    </div>
-                    <p className="text-[11px] text-muted-foreground">{a.note}</p>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="pt-4">
-              <h2 className="mb-3 font-display text-lg font-semibold">{L("Konfigurasi pencarian", "Search settings")}</h2>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field label={L("Provider", "Provider")} htmlFor="provider">
-                  <Select id="provider" value={provider} onChange={(e) => setProvider(e.target.value)}>
-                    <option value="serpapi">SerpAPI</option>
-                    <option value="bing">Bing Web Search</option>
-                    <option value="google_cse">Google CSE</option>
-                  </Select>
-                </Field>
-                <Field label="Google CSE ID" htmlFor="engine">
-                  <Input id="engine" value={engineId} onChange={(e) => setEngineId(e.target.value)} placeholder="optional" />
-                </Field>
-              </div>
-              <Field label={status?.settings.has_api_key ? L("API key (kosongkan untuk tetap)", "API key (leave empty to keep current)") : L("API key pencarian", "Search API key")} htmlFor="key">
-                <Input id="key" type="password" value={apiKey} onChange={(e) => setApiKey(e.target.value)} placeholder={status?.settings.has_api_key ? "••••••••" : L("masukkan API key", "enter API key")} />
-              </Field>
-              <Field
-                label={status?.settings.urlhaus_has_key ? L("URLHaus Auth-Key (kosongkan untuk tetap)", "URLHaus Auth-Key (leave empty to keep current)") : L("URLHaus Auth-Key", "URLHaus Auth-Key")}
-                htmlFor="urlhaus-key"
-              >
-                <Input
-                  id="urlhaus-key"
-                  type="password"
-                  value={urlhausKey}
-                  onChange={(e) => setUrlhausKey(e.target.value)}
-                  placeholder={status?.settings.urlhaus_has_key ? "••••••••" : "abuse.ch Auth-Key"}
-                />
-              </Field>
-              <p className="mb-3 text-[11px] text-muted-foreground">
-                {L("Ambil Auth-Key dari akun abuse.ch, lalu simpan di sini.", "Get an Auth-Key from your abuse.ch account, then save it here.")}
-              </p>
-              <Field label={L("Interval otomatis (menit, 0 = manual)", "Auto interval (minutes, 0 = manual)")} htmlFor="interval">
-                <Input id="interval" type="number" min={0} value={interval} onChange={(e) => setIntervalMin(Number(e.target.value))} />
-              </Field>
-              <Button variant="default" onClick={saveConfig} disabled={busy}>
-                <Save className="mr-1.5 h-4 w-4" /> {L("Simpan", "Save")}
-              </Button>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardContent className="p-0">
-              <div className="border-b border-border px-4 py-3">
-                <h2 className="font-display text-lg font-semibold">{L("Run terakhir", "Recent runs")}</h2>
-              </div>
-              {(status?.runs ?? []).length === 0 ? (
-                <p className="p-4 text-xs text-muted-foreground">{L("Belum ada scan.", "No scans yet.")}</p>
-              ) : (
-                <Table>
-                  <THead>
-                    <TR><TH>{L("Waktu", "Time")}</TH><TH>{L("Pemicu", "Trigger")}</TH><TH>{L("Item", "Items")}</TH><TH>{L("Status", "Status")}</TH></TR>
-                  </THead>
-                  <TBody>
-                    {(status?.runs ?? []).slice(0, 6).map((r) => (
-                      <TR key={r.id}>
-                        <TD className="text-xs text-muted-foreground">{r.started_at?.slice(0, 16)}</TD>
-                        <TD className="font-mono text-[10px] uppercase">{r.trigger}</TD>
-                        <TD className="font-mono text-xs">{r.items_found}</TD>
-                        <TD className="font-mono text-[10px] uppercase">{r.status}</TD>
-                      </TR>
-                    ))}
-                  </TBody>
-                </Table>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-
-      <Card>
-        <CardContent className="pt-4">
-          <div className="mb-3 flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 text-warning" />
-            <h2 className="font-display text-lg font-semibold">{L("Cadangan: input manual dan CSV", "Fallback: manual input and CSV")}</h2>
-          </div>
-          <div className="grid gap-6 lg:grid-cols-2">
-            <form onSubmit={addManual}>
-              <Field label={L("URL", "URL")} htmlFor="manual-url">
-                <Input id="manual-url" value={manualUrl} onChange={(e) => setManualUrl(e.target.value)} placeholder="https://example.id/" required />
-              </Field>
-              <Field label={L("Sumber", "Source")} htmlFor="manual-source">
-                <Select id="manual-source" value={manualSource} onChange={(e) => setManualSource(e.target.value)}>
-                  <option value="">{L("Manual / tidak ditentukan", "Manual / unspecified")}</option>
-                  {sources.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </Select>
-              </Field>
-              <Button variant="default" disabled={busy}>{L("Tambah Kandidat", "Add Candidate")}</Button>
-            </form>
-            <form onSubmit={importCsv}>
-              <Field label="CSV" htmlFor="csv">
-                <Textarea id="csv" value={csv} onChange={(e) => setCsv(e.target.value)} placeholder={"url\nhttps://a.id\nhttps://b.id"} />
-              </Field>
-              <Field label={L("Sumber", "Source")} htmlFor="csv-source">
-                <Select id="csv-source" value={csvSource} onChange={(e) => setCsvSource(e.target.value)}>
-                  <option value="">{L("Manual / tidak ditentukan", "Manual / unspecified")}</option>
-                  {sources.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-                </Select>
-              </Field>
-              <Button variant="default" disabled={busy || !csv.trim()}>{L("Import CSV", "Import CSV")}</Button>
-            </form>
-          </div>
-        </CardContent>
-      </Card>
+        </CardContent></Card>
+      )}
     </div>
   );
 }

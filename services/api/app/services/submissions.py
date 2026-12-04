@@ -24,7 +24,9 @@ def prepare_submission(
     if not approval:
         raise SubmissionError("Kandidat harus disetujui manusia sebelum masuk antrean submit")
 
-    url = cand["original_url"]
+    from .ready import submit_url
+
+    url = submit_url(cand)
     verdict = validate_contest_url(url)
     if not verdict.ok:
         set_lifecycle(conn, candidate_id, "INVALID_CONTEST_URL")

@@ -8,7 +8,11 @@ from ..config import get_settings
 from ..db import utcnow
 from .ai_settings import decrypt_secret, encrypt_secret
 
-DEFAULT_ADAPTERS = ["mirrors", "sequence", "crtsh", "openphish", "urlhaus", "search", "seed"]
+DEFAULT_ADAPTERS = [
+    "mirrors", "subdomains", "sequence", "tldswap", "telegram", "crtsh", "pinjol", "phishing", "investasi", "lowongan", "obat",
+    "archive",
+    "urlscan", "openphish", "phishdb", "urlhaus", "search", "seed",
+]
 
 # Adapters added after a workspace may already have saved its adapter list. They
 # are switched on for settings saved before they existed, so upgrades need no UI step.
@@ -16,6 +20,17 @@ _ADDED_ADAPTERS = {
     "crtsh": "2026-12-03T12:00:00+00:00",
     "mirrors": "2026-12-03T12:00:00+00:00",
     "sequence": "2026-12-03T18:00:00+00:00",
+    "tldswap": "2026-12-04T12:00:00+00:00",
+    "archive": "2026-12-04T12:00:00+00:00",
+    "urlscan": "2026-12-04T12:00:00+00:00",
+    "telegram": "2026-12-04T18:00:00+00:00",
+    "subdomains": "2026-12-05T00:00:00+00:00",
+    "pinjol": "2026-12-05T00:00:00+00:00",
+    "phishing": "2026-12-05T00:00:00+00:00",
+    "phishdb": "2026-12-05T00:00:00+00:00",
+    "investasi": "2026-12-05T06:00:00+00:00",
+    "lowongan": "2026-12-05T06:00:00+00:00",
+    "obat": "2026-12-05T06:00:00+00:00",
 }
 
 
@@ -133,6 +148,7 @@ def masked_status(conn: sqlite3.Connection, workspace_id: str) -> dict:
     cfg["has_api_key"] = bool(cfg.get("api_key"))
     cfg["api_key_masked"] = "••••••••" if cfg.get("api_key") else ""
     cfg["urlhaus_has_key"] = bool(cfg.get("urlhaus_api_key")) or bool(get_settings().urlhaus_api_key)
+    cfg["urlscan_has_key"] = bool(get_settings().urlscan_api_key)
     cfg.pop("api_key", None)
     cfg.pop("urlhaus_api_key", None)
     return cfg

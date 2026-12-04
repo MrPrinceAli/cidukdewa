@@ -70,7 +70,7 @@ export default function LandingPage() {
   const L = (id: string, en: string) => t(id, en);
 
   return (
-    <div className="page-enter min-h-screen bg-background">
+    <div className="page-soft min-h-screen bg-background">
       <header className="sticky top-0 z-40 border-b border-foreground/10 bg-background/85 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-[1120px] items-center justify-between px-6">
           <Link href="/" className="flex items-center gap-2.5">
@@ -96,7 +96,7 @@ export default function LandingPage() {
             <Link href="/login" className="hidden text-sm text-muted-foreground transition-colors hover:text-foreground sm:block">
               {L("Masuk", "Sign in")}
             </Link>
-            <Link href="/dashboard" className="inline-flex items-center gap-2 bg-foreground px-4 py-2 text-sm font-medium text-background transition-colors hover:bg-accent">
+            <Link href="/discovery" className="inline-flex items-center gap-2 bg-foreground px-4 py-2 text-sm font-medium text-background transition-colors hover:bg-accent">
               {L("Buka platform", "Open platform")} <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
@@ -123,7 +123,7 @@ export default function LandingPage() {
                 )}
               </p>
               <div className="mt-9 flex flex-wrap items-center gap-5">
-                <Link href="/dashboard" className="group inline-flex items-center gap-2 bg-foreground px-5 py-3 text-sm font-medium text-background transition-colors hover:bg-accent">
+                <Link href="/discovery" className="group inline-flex items-center gap-2 bg-foreground px-5 py-3 text-sm font-medium text-background transition-colors hover:bg-accent">
                   {L("Buka platform", "Open platform")}
                   <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
                 </Link>

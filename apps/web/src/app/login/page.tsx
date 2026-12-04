@@ -44,7 +44,7 @@ export default function LoginPage() {
     await sleep(220);
     try {
       await api.login(DEMO_EMAIL, DEMO_PASSWORD);
-      router.push("/dashboard");
+      router.push("/discovery");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : L("Gagal masuk", "Sign-in failed"));
       setLoading(false);
@@ -58,7 +58,7 @@ export default function LoginPage() {
     setLoading(true);
     try {
       await api.login(email, password);
-      router.push("/dashboard");
+      router.push("/discovery");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : L("Gagal masuk", "Sign-in failed"));
       setLoading(false);
@@ -66,7 +66,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="page-enter grid min-h-screen lg:grid-cols-[1fr_1fr]">
+    <div className="page-soft grid min-h-screen lg:grid-cols-[1fr_1fr]">
       <aside className="relative hidden flex-col justify-between bg-foreground p-10 text-background lg:flex">
         <div className="pointer-events-none absolute inset-0 grid-paper opacity-[0.06]" />
         <div className="relative flex items-center gap-3">

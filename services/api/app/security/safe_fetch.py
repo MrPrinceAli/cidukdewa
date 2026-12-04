@@ -29,6 +29,8 @@ class FetchResult:
     content: bytes
     redirect_chain: list[dict] = field(default_factory=list)
     dns_summary: dict = field(default_factory=dict)
+    # Response headers of the final hop (lower-case names), for fingerprinting.
+    headers: dict = field(default_factory=dict)
 
 
 def _prefer_ipv4(ips: tuple[str, ...]) -> list[str]:
@@ -118,6 +120,7 @@ def safe_get(
                 content=b"".join(chunks),
                 redirect_chain=chain,
                 dns_summary=dns,
+                headers={k.lower(): v for k, v in resp.headers.items() if k.lower() != "set-cookie"},
             )
 
     raise SsrfBlockedError("Batas redirect terlampaui")

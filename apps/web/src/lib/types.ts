@@ -3,6 +3,9 @@ export type Category =
   | "ILLEGAL_FINANCIAL_SERVICE_SUSPECTED"
   | "PHISHING"
   | "DIGITAL_SCAM"
+  | "ILLEGAL_INVESTMENT"
+  | "JOB_SCAM"
+  | "ILLEGAL_DRUGS"
   | "OTHER_SUSPICIOUS_ACTIVITY"
   | "BENIGN"
   | "UNKNOWN";
@@ -42,6 +45,11 @@ export interface Candidate {
   source_name?: string | null;
   review_decision?: string | null;
   organizer_status?: string | null;
+  validity?: string | null;
+  validity_reason?: string | null;
+  signal_score?: number | null;
+  signal_category?: string | null;
+  trustpositif_status?: string | null;
 }
 
 export interface Observation {
@@ -268,4 +276,68 @@ export type Verdict = "illegal" | "not_illegal" | "unsure";
 export interface VerifyDecisionResult {
   review: { id: string; decision: string; lifecycle_status: string };
   submission: { status: string; normalized_key?: string; message?: string; already_queued?: boolean } | null;
+}
+
+// --- Hunt / Siap Submit ---
+export interface ReadyItem {
+  candidate_id: string;
+  submission_id: string | null;
+  key: string;
+  url: string;
+  hostname: string;
+  validity: string | null;
+  validity_reason: string | null;
+  category: string | null;
+  signal_score: number;
+  trustpositif: string | null;
+  first_seen_at: string | null;
+  checked_hours_ago: number | null;
+  needs_recheck: boolean;
+  organizer_status: string | null;
+  submitted_at: string | null;
+  stage: "review" | "queued" | "sent";
+}
+
+export interface ReadyBatch {
+  index: number;
+  count: number;
+  text: string;
+  submission_ids: string[];
+  needs_recheck: number;
+}
+
+export interface ReadyOverview {
+  review: ReadyItem[];
+  queued: ReadyItem[];
+  batches: ReadyBatch[];
+  sent: ReadyItem[];
+  counts: {
+    review: number;
+    queued: number;
+    sent: number;
+    points: number;
+    by_status: Record<string, number>;
+    validity: Record<string, number>;
+  };
+  batch_size: number;
+  recheck_hours: number;
+  include_blocked: boolean;
+  ai_used: string[];
+}
+
+// --- One-click hunt (Discovery) ---
+export interface HuntJob {
+  state: "running" | "stopping" | "done";
+  scope: "all" | "gov";
+  categories: string[];
+  target: number;
+  started_at: string;
+  finished_at: string | null;
+  round: number;
+  candidates: number;
+  inspected: number;
+  valid: number;
+  found: { candidate_id: string; hostname: string; category: string; score: number }[];
+  log: string[];
+  reason: string | null;
 }

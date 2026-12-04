@@ -94,7 +94,7 @@ export default function CandidateDetailPage() {
             {c.hostname} · {L("pertama", "first seen")} {c.first_seen_at?.slice(0, 19)} · {L("terakhir", "last seen")} {c.last_seen_at?.slice(0, 19)}
           </p>
         </div>
-        <Link href="/candidates"><Button variant="default">← {L("Kembali", "Back")}</Button></Link>
+        <Link href="/candidates"><Button variant="default">← {L("Daftar", "All links")}</Button></Link>
       </div>
 
       {msg && <div className="border border-success/40 bg-success/5 px-3 py-2 text-xs text-success">{msg}</div>}

@@ -146,7 +146,8 @@ def test_verify_decision_approves_and_queues(ctx):
         category="ONLINE_GAMBLING", prepare=True,
     )
     assert result["submission"]["status"] == "ready"
-    assert result["submission"]["normalized_key"] == "slot-gacor-maxwin.xyz/promo"
+    # A gambling site on its own domain is submitted as the domain root.
+    assert result["submission"]["normalized_key"] == "slot-gacor-maxwin.xyz"
     assert get_candidate(conn, ws, cand["id"])["category"] == "ONLINE_GAMBLING"
     assert len(submissions.list_queue(conn, ws)) == 1
     # Decided candidates leave the verification queue.

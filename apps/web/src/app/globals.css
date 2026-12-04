@@ -123,6 +123,137 @@
   .animate-pulse-ring { animation: pulse-ring 3s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
 
   .page-enter { animation: page-in 0.38s cubic-bezier(0.22, 1, 0.36, 1) both; }
+  .page-soft { animation: page-soft 0.6s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+  /* Ciduk chasing Dewa (components/dewa-chase.tsx) */
+  .chase {
+    --chase-dur: 8s;
+    --step: 0.34s;
+    position: relative;
+    height: 128px;
+    overflow: hidden;
+    border: 1px solid hsl(var(--border));
+    background: linear-gradient(180deg, hsl(var(--accent) / 0.05), transparent 70%);
+  }
+  .chase-fast { --chase-dur: 4.5s; --step: 0.22s; }
+  .chase-ground {
+    position: absolute; left: 0; right: 0; bottom: 14px; height: 2px;
+    background: repeating-linear-gradient(90deg, hsl(var(--muted) / 0.35) 0 14px, transparent 14px 26px);
+    background-size: 26px 2px;
+    animation: chase-ground calc(var(--step) * 2) linear infinite;
+  }
+  .chase-run {
+    position: absolute; bottom: 10px; left: -190px;
+    display: flex; align-items: flex-end; gap: 22px;
+    animation: chase-across var(--chase-dur) linear infinite;
+  }
+  .chase-ciduk-lunge { position: relative; animation: chase-lunge var(--chase-dur) ease-in-out infinite; transform-origin: 70% 90%; }
+  .chase-dewa-jump { animation: chase-jump var(--chase-dur) ease-out infinite; }
+  .chase-hop { animation: chase-hop var(--step) ease-in-out infinite alternate; }
+  .chase-bob { animation: chase-bob var(--step) ease-in-out infinite alternate; animation-delay: calc(var(--step) / -2); }
+  .chase-leg { transform-box: fill-box; transform-origin: 50% 0; animation: chase-leg var(--step) ease-in-out infinite alternate; }
+  .chase-leg-b { animation-direction: alternate-reverse; }
+  .chase-arm { transform-box: fill-box; transform-origin: 0% 0%; animation: chase-arm var(--step) ease-in-out infinite alternate; }
+  .chase-arm-b { transform-origin: 100% 0%; animation-direction: alternate-reverse; }
+  .chase-sweat { animation: chase-sweat calc(var(--step) * 3) ease-out infinite; }
+  .chase-sweat-2 { animation-delay: calc(var(--step) * -1.5); }
+  .chase-spark { transform-box: fill-box; transform-origin: center; animation: chase-spark calc(var(--step) * 2) ease-in-out infinite alternate; }
+  .chase-dust {
+    position: absolute; left: 22px; bottom: 2px; width: 10px; height: 10px; border-radius: 9999px;
+    background: hsl(var(--muted) / 0.35);
+    animation: chase-dust calc(var(--step) * 2) ease-out infinite;
+  }
+  .chase-dust-2 { left: 34px; animation-delay: calc(var(--step) * -1); }
+  .chase-pop {
+    position: absolute; left: 18px; top: -8px;
+    font-family: var(--font-display, inherit); font-weight: 800; font-size: 13px; letter-spacing: 0.06em;
+    color: #0b1020; background: #f5b301; border: 2px solid #0b1020; padding: 1px 7px;
+    transform: rotate(-8deg) scale(0); opacity: 0;
+    animation: chase-pop var(--chase-dur) ease-out infinite;
+  }
+  /* Intro overlay (ChaseIntroGate) */
+  .chase-intro { border: 0; background: transparent; height: 170px; }
+  .chase-intro .chase-run { transform: scale(1.35); transform-origin: bottom left; }
+  .chase-intro { --chase-dur: 2.4s; --step: 0.17s; }
+  .chase-overlay {
+    position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; cursor: pointer;
+    background: hsl(var(--background) / 0.94); backdrop-filter: blur(6px);
+    transition: opacity 0.35s ease;
+    /* failsafe: never block the page longer than 7 s, even if scripts fail */
+    animation: chase-overlay-failsafe 7s step-end forwards;
+  }
+  .chase-overlay-leaving { opacity: 0; }
+  .chase-brand {
+    display: flex; align-items: center; justify-content: center; gap: 14px;
+    height: 0; overflow: hidden; opacity: 0; transform: translateY(8px);
+    transition: opacity 0.5s ease, transform 0.5s ease;
+  }
+  .chase-brand-on { height: auto; opacity: 1; transform: none; margin-bottom: 18px; }
+  .chase-label {
+    position: absolute; right: 12px; top: 10px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; letter-spacing: 0.12em;
+    text-transform: uppercase; color: hsl(var(--muted));
+  }
+}
+
+@keyframes chase-overlay-failsafe {
+  to { visibility: hidden; pointer-events: none; }
+}
+@keyframes chase-across {
+  from { left: -190px; }
+  to { left: 100%; }
+}
+@keyframes chase-ground {
+  from { background-position: 0 0; }
+  to { background-position: -26px 0; }
+}
+@keyframes chase-hop {
+  from { transform: translateY(0) rotate(-2deg); }
+  to { transform: translateY(-7px) rotate(3deg); }
+}
+@keyframes chase-bob {
+  from { transform: translateY(0) rotate(4deg); }
+  to { transform: translateY(-6px) rotate(9deg); }
+}
+@keyframes chase-leg {
+  from { transform: rotate(-32deg); }
+  to { transform: rotate(32deg); }
+}
+@keyframes chase-arm {
+  from { transform: rotate(-25deg); }
+  to { transform: rotate(25deg); }
+}
+@keyframes chase-sweat {
+  0% { transform: translate(0, 0); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translate(-8px, 6px); opacity: 0; }
+}
+@keyframes chase-spark {
+  from { transform: scale(0.8) rotate(-6deg); }
+  to { transform: scale(1.15) rotate(6deg); }
+}
+@keyframes chase-dust {
+  from { transform: translate(0, 0) scale(0.6); opacity: 0.8; }
+  to { transform: translate(-18px, -6px) scale(1.4); opacity: 0; }
+}
+/* The ciduk lunges at about two thirds of the run; Dewa leaps away just in time. */
+@keyframes chase-lunge {
+  0%, 58% { transform: translateX(0) rotate(0); }
+  66% { transform: translateX(30px) rotate(-14deg); }
+  72% { transform: translateX(30px) rotate(-14deg); }
+  84%, 100% { transform: translateX(0) rotate(0); }
+}
+@keyframes chase-jump {
+  0%, 62% { transform: translate(0, 0); }
+  68% { transform: translate(10px, -26px) rotate(10deg); }
+  76% { transform: translate(18px, 0); }
+  86%, 100% { transform: translate(0, 0); }
+}
+@keyframes chase-pop {
+  0%, 62% { transform: rotate(-8deg) scale(0); opacity: 0; }
+  66% { transform: rotate(-8deg) scale(1.25); opacity: 1; }
+  74% { transform: rotate(-8deg) scale(1); opacity: 1; }
+  80%, 100% { transform: rotate(-8deg) scale(0.6); opacity: 0; }
 }
 
 @keyframes marquee {
@@ -142,6 +273,10 @@
   80%, 100% { transform: scale(1.7); opacity: 0; }
 }
 
+@keyframes page-soft {
+  from { opacity: 0; filter: blur(8px); transform: scale(0.985); }
+  to { opacity: 1; filter: none; transform: none; }
+}
 @keyframes page-in {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: none; }
@@ -155,4 +290,6 @@
     transition-duration: 0.001ms !important;
   }
   .reveal { opacity: 1; transform: none; }
+  .chase-run { left: 35%; }
+  .chase-overlay { display: none; }
 }

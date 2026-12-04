@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Fraunces, Inter, JetBrains_Mono } from "next/font/google";
 import { LanguageProvider } from "@/lib/i18n";
+import { ChaseIntroGate } from "@/components/dewa-chase";
 import "./globals.css";
 
 const sans = Inter({
@@ -33,7 +34,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={`${sans.variable} ${display.variable} ${mono.variable}`}>
       <body>
-        <LanguageProvider>{children}</LanguageProvider>
+        <noscript>
+          <style>{".chase-overlay{display:none!important}"}</style>
+        </noscript>
+        <LanguageProvider>
+          <ChaseIntroGate />
+          {children}
+        </LanguageProvider>
       </body>
     </html>
   );

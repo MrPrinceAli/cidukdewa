@@ -23,7 +23,7 @@ VERDICTS = {
 
 VALID_CATEGORIES = {
     "ONLINE_GAMBLING", "ILLEGAL_FINANCIAL_SERVICE_SUSPECTED", "PHISHING", "DIGITAL_SCAM",
-    "OTHER_SUSPICIOUS_ACTIVITY",
+    "ILLEGAL_INVESTMENT", "JOB_SCAM", "ILLEGAL_DRUGS", "OTHER_SUSPICIOUS_ACTIVITY",
 }
 
 
@@ -35,6 +35,13 @@ AI_COLUMNS = ", ".join(
 AI_BENIGN = (
     f"(CASE WHEN {_LATEST_AI.format(col='triage_label')} = 'LIKELY_BENIGN'"
     f" OR {_LATEST_AI.format(col='category')} = 'BENIGN' THEN 1 ELSE 0 END)"
+)
+
+
+# Live illegal sites first (they are what gets submitted); dead/parked/link hubs last.
+VALIDITY_RANK = (
+    "(CASE WHEN c.validity = 'VALID' THEN 0 WHEN c.validity = 'BLOCKED_ID' THEN 1"
+    " WHEN c.validity IS NULL OR c.validity = 'UNKNOWN' THEN 2 WHEN c.validity = 'NOT_JUDOL' THEN 3 ELSE 4 END)"
 )
 
 
@@ -70,7 +77,8 @@ def queue(
                  WHERE cs.candidate_id = c.id ORDER BY cs.retrieved_at LIMIT 1) AS source_note,
               {AI_COLUMNS}
             FROM candidates c WHERE {where}
-            ORDER BY {AI_BENIGN} ASC, c.signal_score DESC, c.institution_compromise DESC, c.created_at DESC
+            ORDER BY {VALIDITY_RANK} ASC, {AI_BENIGN} ASC, c.signal_score DESC, c.institution_compromise DESC,
+                     c.created_at DESC
             LIMIT ?""",
         [workspace_id, *params, max(1, min(limit, 500))],
     ).fetchall()
@@ -209,6 +217,10 @@ def decide(
         conn.execute("UPDATE candidates SET category = ? WHERE id = ?", (category, candidate_id))
         conn.commit()
 
+    from . import validity
+
+    validity.refresh(conn, candidate_id)  # an analyst's "not illegal" drops it from the hunt
+    conn.commit()
     result: dict = {"review": review, "submission": None}
     if verdict == "illegal" and prepare:
         try:

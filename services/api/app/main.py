@@ -12,6 +12,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import os
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
@@ -42,14 +43,18 @@ from .services import (
     ai,
     ai_settings,
     ai_triage,
+    clusters,
     dashboard,
     discovery,
     discovery_engine,
     discovery_settings,
+    enrich,
     evidence,
+    hunt_job,
     id_probe,
     inspection,
     jobs,
+    ready,
     submissions,
     trustpositif,
     verify,
@@ -606,12 +611,14 @@ def api_list_candidates(
     status: str | None = None,
     category: str | None = None,
     q: str | None = None,
+    limit: int = 200,
     conn=Depends(get_db),
 ):
     user = auth.require_api_user(request)
     return {
         "candidates": list_candidates(
-            conn, user["workspace_id"], status=status, category=category, search=q
+            conn, user["workspace_id"], status=status, category=category, search=q,
+            limit=max(1, min(limit, 3000)),
         )
     }
 
@@ -815,6 +822,145 @@ def api_export_evidence(request: Request, candidate_id: str, conn=Depends(get_db
         ],
     }
     return JSONResponse(manifest)
+
+
+# --- Hunt / Siap Submit ------------------------------------------------
+
+
+def _bg(target, *args) -> None:
+    import threading
+
+    def run() -> None:
+        conn = connect()
+        try:
+            target(conn, *args)
+        except Exception:  # noqa: BLE001 - background work is best-effort
+            pass
+        finally:
+            conn.close()
+
+    threading.Thread(target=run, daemon=True).start()
+
+
+@api.get("/v1/hunt/ready")
+def api_hunt_ready(request: Request, include_blocked: bool = False, conn=Depends(get_db)):
+    user = auth.require_api_user(request)
+    return ready.overview(conn, user["workspace_id"], include_blocked)
+
+
+@api.post("/v1/hunt/revalidate")
+def api_hunt_revalidate(request: Request, conn=Depends(get_db)):
+    user = auth.require_api_user(request)
+    return {"validity_counts": ready.revalidate(conn, user["workspace_id"])}
+
+
+def _reinspect(conn, workspace_id: str, ids: list[str]) -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    probe = id_probe.enabled() and os.getenv("HUNT_RECHECK_PROBE", "1").strip().lower() not in {"0", "false", "off"}
+
+    def one(cid: str) -> None:
+        c = connect()
+        try:
+            inspection.inspect_candidate(c, workspace_id, cid)
+            if probe and c.execute("SELECT validity FROM candidates WHERE id = ?", (cid,)).fetchone()[0] == "VALID":
+                # Also visit it from Jakarta: a site that is down for Indonesian visitors drops out.
+                id_probe.probe_candidate(c, workspace_id, cid)
+                from .services import validity
+
+                validity.refresh(c, cid)
+                c.commit()
+        except Exception:  # noqa: BLE001 - best-effort recheck
+            pass
+        finally:
+            c.close()
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        list(pool.map(one, ids))
+
+
+@api.post("/v1/discovery/hunt")
+def api_hunt_start(request: Request, payload: dict, conn=Depends(get_db)):
+    """Start a one-click hunt: scope (all/gov), categories, and how many VALID sites to find."""
+    user = auth.require_api_user(request)
+    try:
+        return hunt_job.start(user["workspace_id"], user["user_id"], str(payload.get("scope", "all")),
+                              [str(c) for c in payload.get("categories") or []], int(payload.get("target") or 20))
+    except (hunt_job.HuntError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@api.get("/v1/discovery/hunt")
+def api_hunt_status(request: Request):
+    user = auth.require_api_user(request)
+    return {"job": hunt_job.status(user["workspace_id"])}
+
+
+@api.post("/v1/discovery/hunt/stop")
+def api_hunt_stop(request: Request):
+    user = auth.require_api_user(request)
+    return {"job": hunt_job.stop(user["workspace_id"])}
+
+
+@api.get("/v1/hunt/pulse")
+def api_hunt_pulse(request: Request, conn=Depends(get_db)):
+    """Cheap poll for the new-link notifier: VALID links nobody has approved or sent yet."""
+    user = auth.require_api_user(request)
+    row = conn.execute(
+        "SELECT COUNT(*) AS n, MAX(c.validated_at) AS latest FROM candidates c WHERE c.workspace_id = ?"
+        " AND c.validity = 'VALID' AND c.lifecycle_status NOT IN ('HUMAN_APPROVED','READY_TO_SUBMIT','SUBMITTED')"
+        " AND NOT EXISTS (SELECT 1 FROM submissions s WHERE s.candidate_id = c.id)",
+        (user["workspace_id"],),
+    ).fetchone()
+    return {"new_valid": row["n"], "latest": row["latest"],
+            "contest_interval": discovery_engine.contest_interval()}
+
+
+@api.post("/v1/hunt/recheck")
+def api_hunt_recheck(request: Request, payload: dict | None = None, conn=Depends(get_db)):
+    """Re-inspect the links about to be sent, so dead ones drop out before submission."""
+    user = auth.require_api_user(request)
+    body = payload or {}
+    ids = ready.recheck_ids(conn, user["workspace_id"], bool(body.get("include_blocked", False)),
+                            bool(body.get("only_stale", True)))
+    _bg(_reinspect, user["workspace_id"], ids)
+    return {"started": len(ids)}
+
+
+@api.post("/v1/hunt/approve")
+def api_hunt_approve(request: Request, payload: dict, conn=Depends(get_db)):
+    user = auth.require_api_user(request)
+    try:
+        return ready.approve(conn, user["workspace_id"], user["user_id"],
+                             [str(x) for x in payload.get("candidate_ids") or []], str(payload.get("reason", "")))
+    except ready.ReadyError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@api.post("/v1/hunt/mark-sent")
+def api_hunt_mark_sent(request: Request, payload: dict, conn=Depends(get_db)):
+    user = auth.require_api_user(request)
+    try:
+        return ready.mark_sent(conn, user["workspace_id"], user["user_id"],
+                               [str(x) for x in payload.get("submission_ids") or []])
+    except ready.ReadyError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@api.get("/v1/hunt/clusters")
+def api_hunt_clusters(request: Request, limit: int = 100, conn=Depends(get_db)):
+    user = auth.require_api_user(request)
+    built = clusters.build(conn, user["workspace_id"])
+    return {"clusters": [c for c in built if c["size"] > 1][: max(1, min(limit, 500))], "total": len(built)}
+
+
+@api.post("/v1/hunt/candidates/{candidate_id}/enrich")
+def api_hunt_enrich(request: Request, candidate_id: str, conn=Depends(get_db)):
+    user = auth.require_api_user(request)
+    if not conn.execute("SELECT 1 FROM candidates WHERE id = ? AND workspace_id = ?",
+                        (candidate_id, user["workspace_id"])).fetchone():
+        raise HTTPException(status_code=404, detail="Kandidat tidak ditemukan")
+    return {"queued": enrich.enqueue(user["workspace_id"], candidate_id, force=True)}
 
 
 # --- helpers ---------------------------------------------------------------

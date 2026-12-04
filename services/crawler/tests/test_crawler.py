@@ -65,3 +65,18 @@ def test_crawler_pins_connection_to_checked_ip(monkeypatch):
     result = inspect("https://situs.example/", resolver=lambda host: ["93.184.216.34"])
     assert result["status"] == "ok" and result["final_url"] == "https://situs.example/"
     assert seen == {"host": "93.184.216.34", "header": "situs.example"}
+
+
+def test_extract_content_returns_link_items_with_head_links():
+    html = (
+        b'<html><head><link rel="amphtml" href="https://amp-gacor.xyz/">'
+        b'<meta property="og:url" content="https://brand-utama.vip/"></head>'
+        b'<body><a href="/daftar">Daftar</a><a href="https://mirror.top/">Link alternatif</a></body></html>'
+    )
+    parsed = extract_content(html, "text/html", "https://slot-x.site/home")
+    assert parsed["link_items"] == [
+        {"url": "https://amp-gacor.xyz/", "text": "amphtml"},
+        {"url": "https://brand-utama.vip/", "text": "og:url"},
+        {"url": "https://slot-x.site/daftar", "text": "Daftar"},
+        {"url": "https://mirror.top/", "text": "Link alternatif"},
+    ]

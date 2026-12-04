@@ -66,10 +66,13 @@ class Settings:
         self.search_api_key = os.getenv("SEARCH_API_KEY", "").strip()
         self.search_engine_id = os.getenv("SEARCH_ENGINE_ID", "").strip()
         self.urlhaus_api_key = os.getenv("URLHAUS_API_KEY", "").strip()
+        self.urlscan_api_key = os.getenv("URLSCAN_API_KEY", "").strip()
         self.discovery_keywords = os.getenv(
             "DISCOVERY_KEYWORDS",
             "slot, togel, judi, casino, taruhan, bandar, gacor, maxwin, deposit, "
-            "bonus, rtp, poker, sbobet, toto, pinjol, phishing, investasi",
+            "bonus, rtp, poker, sbobet, toto, pinjol, phishing, investasi, "
+            "scatter, mahjong, olympus, pragmatic, jackpot, parlay, sabung, hoki, rungkad, "
+            "link alternatif, situs resmi",
         )
         self.discovery_tlds = os.getenv(
             "DISCOVERY_TLDS", ".id, .co.id, .my.id, .biz.id, .online, .xyz, .top, .site, .vip"
@@ -81,7 +84,16 @@ class Settings:
             "situs taruhan bola, deposit pulsa slot, maxwin slot online, "
             # compromised institutional sites injected with gambling pages
             "slot gacor site:ac.id, slot gacor site:go.id, togel site:sch.id, "
-            "situs slot site:desa.id",
+            "situs slot site:desa.id, slot gacor site:or.id, maxwin site:go.id, "
+            "togel site:ac.id, slot online site:sch.id, rtp slot site:go.id, "
+            "judi online site:desa.id, slot gacor site:my.id, link alternatif site:web.id, "
+            # illegal lending and scams
+            "pinjaman online cair tanpa jaminan, pinjol cepat cair modal ktp, "
+            "pinjaman dana tunai tanpa bi checking, investasi profit harian pasti, "
+            "robot trading profit per hari, klaim saldo dana kaget, "
+            # fake jobs and illegal drugs
+            "kerja online dibayar per tugas, like video dibayar per hari, "
+            "jual cytotec asli, obat aborsi cod, jual obat penggugur kandungan",
         )
 
         self.inspection_timeout = float(os.getenv("INSPECTION_TIMEOUT_SECONDS", "25"))

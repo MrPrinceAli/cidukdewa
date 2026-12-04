@@ -2,38 +2,29 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import {
-  LayoutDashboard,
-  Radar,
-  ListChecks,
-  Scale,
-  Send,
-  Settings2,
-  LogOut,
-  ScanEye,
-} from "lucide-react";
+import { ListChecks, Radar, Settings2, LogOut, ScanEye, Trophy } from "lucide-react";
 import { api } from "@/lib/api";
 import type { User } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { pick, useLang } from "@/lib/i18n";
 import { LanguageToggle } from "@/components/language-toggle";
 import { BrandMark } from "@/components/brand";
+import { NewLinkNotifier } from "@/components/new-link-notifier";
 
+// The workflow, in order: find -> verify -> send. Settings sits apart at the bottom.
 const NAV = [
-  { href: "/dashboard", id: "Dashboard", en: "Dashboard", icon: LayoutDashboard },
-  { href: "/discovery", id: "Discovery Engine", en: "Discovery Engine", icon: Radar },
-  { href: "/verify", id: "Verifikasi", en: "Verify", icon: ScanEye },
-  { href: "/candidates", id: "Candidate Explorer", en: "Candidate Explorer", icon: ListChecks },
-  { href: "/review", id: "Review Workspace", en: "Review Workspace", icon: Scale },
-  { href: "/submissions", id: "Submission Queue", en: "Submission Queue", icon: Send },
-  { href: "/settings", id: "Pengaturan", en: "Settings", icon: Settings2 },
+  { href: "/discovery", id: "1. Discovery", en: "1. Discovery", icon: Radar },
+  { href: "/verify", id: "2. Verify", en: "2. Verify", icon: ScanEye },
+  { href: "/hunt", id: "3. Siap Submit", en: "3. Ready to Submit", icon: Trophy },
+  { href: "/candidates", id: "Daftar", en: "All links", icon: ListChecks },
 ];
+const SETTINGS = { href: "/settings", id: "Pengaturan", en: "Settings", icon: Settings2 };
 
 export function AppShell({ user, children }: { user: User; children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { lang, t } = useLang();
-  const current = NAV.find((n) => pathname.startsWith(n.href));
+  const current = [...NAV, SETTINGS].find((n) => pathname.startsWith(n.href));
 
   async function logout() {
     try {
@@ -45,6 +36,7 @@ export function AppShell({ user, children }: { user: User; children: React.React
 
   return (
     <div className="flex min-h-screen">
+      <NewLinkNotifier />
       <aside className="sticky top-0 hidden h-screen w-60 flex-none flex-col border-r border-foreground/15 bg-background p-4 md:flex">
         <Link href="/" className="mb-7 flex items-center gap-2.5 px-1">
           <span className="grid h-8 w-8 place-items-center">
@@ -77,6 +69,16 @@ export function AppShell({ user, children }: { user: User; children: React.React
         </nav>
 
         <div className="mt-auto space-y-3">
+          <Link
+            href={SETTINGS.href}
+            className={cn(
+              "flex items-center gap-2.5 border border-transparent px-3 py-2 text-xs text-muted-foreground transition-colors hover:border-foreground/20 hover:text-foreground",
+              pathname.startsWith(SETTINGS.href) && "border-foreground/40 text-foreground",
+            )}
+          >
+            <Settings2 className="h-3.5 w-3.5" />
+            {pick(lang, SETTINGS.id, SETTINGS.en)}
+          </Link>
           <div className="flex items-center gap-2 border border-border px-3 py-2 font-mono text-[9px] uppercase tracking-wider text-muted-foreground">
             <span className="h-1.5 w-1.5 bg-success" /> {pick(lang, "workspace online", "workspace online")}
           </div>
@@ -114,7 +116,7 @@ export function AppShell({ user, children }: { user: User; children: React.React
             </div>
           </div>
           <nav className="flex gap-1 overflow-x-auto border-t border-border px-3 py-2 md:hidden">
-            {NAV.map((item) => {
+            {[...NAV, SETTINGS].map((item) => {
               const active = pathname.startsWith(item.href);
               const Icon = item.icon;
               return (
@@ -135,7 +137,7 @@ export function AppShell({ user, children }: { user: User; children: React.React
         </header>
 
         <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6">
-          <div key={pathname} className="page-enter">
+          <div key={pathname} className="page-soft">
             {children}
           </div>
         </main>

@@ -89,7 +89,11 @@ CREATE TABLE IF NOT EXISTS candidates (
     trustpositif_checked_at TEXT,
     id_probe_status TEXT,
     id_probe_detail TEXT,
-    id_probe_at TEXT
+    id_probe_at TEXT,
+    registrable_domain TEXT,
+    validity TEXT,
+    validity_reason TEXT,
+    validated_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS candidate_sources (
@@ -224,6 +228,45 @@ CREATE TABLE IF NOT EXISTS audit_events (
     created_at TEXT NOT NULL
 );
 
+-- Operator fingerprints observed on a candidate's public page (tracker IDs,
+-- favicon hash, certificate, APK, naming pattern, infrastructure). Shared
+-- values link domains into clusters; weak ones (IP/NS) never link alone.
+CREATE TABLE IF NOT EXISTS fingerprints (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+    candidate_id TEXT NOT NULL REFERENCES candidates(id),
+    domain TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    value TEXT NOT NULL,
+    signal_class TEXT NOT NULL,
+    weak INTEGER NOT NULL DEFAULT 0,
+    observed_at TEXT NOT NULL,
+    UNIQUE (candidate_id, kind, value)
+);
+
+-- Structured facts extracted from the latest public observation (legal claims,
+-- publicly displayed payment details, ads, mirrors, server fingerprint, RDAP...).
+CREATE TABLE IF NOT EXISTS page_facts (
+    candidate_id TEXT PRIMARY KEY REFERENCES candidates(id),
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+    facts TEXT NOT NULL DEFAULT '{}',
+    updated_at TEXT NOT NULL
+);
+
+-- Every model call (which models the team actually used, for the write-up).
+CREATE TABLE IF NOT EXISTS ai_usage (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT,
+    provider TEXT,
+    model TEXT,
+    base_url TEXT,
+    purpose TEXT NOT NULL,
+    ok INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_fp_value ON fingerprints(workspace_id, kind, value);
+CREATE INDEX IF NOT EXISTS idx_fp_domain ON fingerprints(workspace_id, domain);
 CREATE INDEX IF NOT EXISTS idx_candidates_ws ON candidates(workspace_id);
 CREATE INDEX IF NOT EXISTS idx_candidates_host ON candidates(hostname);
 CREATE INDEX IF NOT EXISTS idx_candidates_status ON candidates(lifecycle_status);
@@ -275,10 +318,15 @@ def _migrate(conn: sqlite3.Connection) -> None:
             ("id_probe_status", "TEXT"),
             ("id_probe_detail", "TEXT"),
             ("id_probe_at", "TEXT"),
+            ("registrable_domain", "TEXT"),
+            ("validity", "TEXT"),
+            ("validity_reason", "TEXT"),
+            ("validated_at", "TEXT"),
         ):
             if name not in ccols:
                 conn.execute(f"ALTER TABLE candidates ADD COLUMN {name} {ddl}")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_candidates_score ON candidates(signal_score)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_candidates_regdom ON candidates(registrable_domain)")
     dcols = {row[1] for row in conn.execute("PRAGMA table_info(workspace_discovery_settings)").fetchall()}
     if dcols and "urlhaus_api_key_enc" not in dcols:
         conn.execute("ALTER TABLE workspace_discovery_settings ADD COLUMN urlhaus_api_key_enc TEXT")

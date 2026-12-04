@@ -58,8 +58,9 @@ export const api = {
       "/api/v1/discovery/import",
       { method: "POST", body: JSON.stringify(payload) },
     ),
-  candidates: (params: { status?: string; category?: string; q?: string }) => {
+  candidates: (params: { status?: string; category?: string; q?: string; limit?: number }) => {
     const search = new URLSearchParams();
+    if (params.limit) search.set("limit", String(params.limit));
     if (params.status) search.set("status", params.status);
     if (params.category) search.set("category", params.category);
     if (params.q) search.set("q", params.q);
@@ -118,6 +119,28 @@ export const api = {
     }),
   trustpositifRefresh: () =>
     request<import("./types").TrustPositifInfo>("/api/v1/trustpositif/refresh", { method: "POST" }),
+  huntJobStart: (payload: { scope: "all" | "gov"; categories: string[]; target: number }) =>
+    request<import("./types").HuntJob>("/api/v1/discovery/hunt", { method: "POST", body: JSON.stringify(payload) }),
+  huntJobStatus: () => request<{ job: import("./types").HuntJob | null }>("/api/v1/discovery/hunt"),
+  huntJobStop: () => request<{ job: import("./types").HuntJob | null }>("/api/v1/discovery/hunt/stop", { method: "POST" }),
+  huntPulse: () =>
+    request<{ new_valid: number; latest: string | null; contest_interval: number }>("/api/v1/hunt/pulse"),
+  huntReady: (includeBlocked = false) =>
+    request<import("./types").ReadyOverview>(`/api/v1/hunt/ready?include_blocked=${includeBlocked}`),
+  huntRevalidate: () =>
+    request<{ validity_counts: Record<string, number> }>("/api/v1/hunt/revalidate", { method: "POST" }),
+  huntRecheck: (include_blocked = false, only_stale = true) =>
+    request<{ started: number }>("/api/v1/hunt/recheck", {
+      method: "POST",
+      body: JSON.stringify({ include_blocked, only_stale }),
+    }),
+  huntApprove: (candidate_ids: string[], reason: string) =>
+    request<{ queued: number; skipped: { candidate_id: string; reason: string }[] }>("/api/v1/hunt/approve", {
+      method: "POST",
+      body: JSON.stringify({ candidate_ids, reason }),
+    }),
+  huntMarkSent: (submission_ids: string[]) =>
+    request<{ marked: number }>("/api/v1/hunt/mark-sent", { method: "POST", body: JSON.stringify({ submission_ids }) }),
   aiSettings: () => request<AiSettings>("/api/v1/settings/ai"),
   saveAiSettings: (payload: {
     provider: string;

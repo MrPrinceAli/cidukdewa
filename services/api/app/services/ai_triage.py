@@ -22,9 +22,9 @@ def enabled() -> bool:
 
 def min_score() -> int:
     try:
-        return int(os.getenv("AI_AUTO_TRIAGE_MIN_SCORE", "15"))
+        return int(os.getenv("AI_AUTO_TRIAGE_MIN_SCORE", "10"))
     except ValueError:
-        return 15
+        return 10
 
 
 def enqueue(workspace_id: str, candidate_id: str, score: int) -> bool:

@@ -9,7 +9,11 @@ rest of the pipeline keeps working.
 from __future__ import annotations
 
 import json
+import os
 import sqlite3
+import threading
+import time
+from collections import deque
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -23,6 +27,7 @@ from ..security.ssrf import check_url_safe
 from .ai_settings import get_workspace_ai_settings
 from .candidates import advance_lifecycle, get_candidate
 from .evidence import resolve_private_path
+from .redact import redact
 
 PROMPT_VERSION = "analysis-v1"
 
@@ -47,7 +52,9 @@ recommended_human_action (REVIEW | NEEDS_MORE_EVIDENCE | ARCHIVE),
 recommended_reporting_channel (string), not_a_legal_determination (true).
 
 Valid categories: ONLINE_GAMBLING, ILLEGAL_FINANCIAL_SERVICE_SUSPECTED, PHISHING, DIGITAL_SCAM,
-OTHER_SUSPICIOUS_ACTIVITY, BENIGN, UNKNOWN.
+ILLEGAL_INVESTMENT (unlicensed robot trading/forex/crypto, Ponzi), JOB_SCAM (fake jobs, paid-task
+scams), ILLEGAL_DRUGS (prescription or banned drugs sold without a licence), OTHER_SUSPICIOUS_ACTIVITY,
+BENIGN, UNKNOWN.
 Valid triage labels: SUSPECTED, WEAK, NEEDS_MORE_EVIDENCE, LIKELY_BENIGN, UNKNOWN.
 Confidence is triage confidence only, never proof of illegality.
 """
@@ -76,6 +83,38 @@ class LLMProvider(Protocol):
         ...
 
 
+_RATE_LOCK = threading.Lock()
+_CALLS: deque[float] = deque()
+
+
+def _rate_limit() -> None:
+    """Stay under the provider's requests-per-minute cap (Netra: 30 RPM per key)."""
+    try:
+        rpm = max(1, int(os.getenv("AI_RPM", "30")))
+    except ValueError:
+        rpm = 30
+    while True:
+        with _RATE_LOCK:
+            now = time.monotonic()
+            while _CALLS and now - _CALLS[0] > 60:
+                _CALLS.popleft()
+            if len(_CALLS) < rpm:
+                _CALLS.append(now)
+                return
+            wait = 60 - (now - _CALLS[0]) + 0.05
+        time.sleep(min(wait, 5))
+
+
+def log_usage(conn: sqlite3.Connection, workspace_id: str | None, provider, purpose: str, ok: bool,
+              base_url: str | None = None) -> None:
+    conn.execute(
+        "INSERT INTO ai_usage (id, workspace_id, provider, model, base_url, purpose, ok, created_at)"
+        " VALUES (?,?,?,?,?,?,?,?)",
+        (new_id(), workspace_id, getattr(provider, "provider_name", None), getattr(provider, "model_name", None),
+         base_url or getattr(provider, "base_url", None), purpose, 1 if ok else 0, utcnow()),
+    )
+
+
 class OpenAICompatibleProvider:
     """Calls any OpenAI-compatible chat completions endpoint."""
 
@@ -83,6 +122,7 @@ class OpenAICompatibleProvider:
         self._config = config
         self.provider_name = config.provider
         self.model_name = config.model
+        self.base_url = config.base_url
 
     def complete_json(self, system: str, user: str) -> dict:
         url = f"{self._config.base_url}/chat/completions"
@@ -110,10 +150,15 @@ class OpenAICompatibleProvider:
             headers.update(pin_headers)
         try:
             with httpx.Client(timeout=90) as client:
-                resp = client.post(
-                    target, json=payload, headers=headers, extensions=extensions,
-                    follow_redirects=False,
-                )
+                for attempt in range(3):
+                    _rate_limit()
+                    resp = client.post(
+                        target, json=payload, headers=headers, extensions=extensions,
+                        follow_redirects=False,
+                    )
+                    if resp.status_code != 429 or attempt == 2:
+                        break
+                    time.sleep(5 * (attempt + 1))  # 429 is not a penalty: wait and retry
             resp.raise_for_status()
         except httpx.HTTPStatusError as exc:
             raise AIError(f"Permintaan LLM gagal: HTTP {exc.response.status_code}") from exc
@@ -166,7 +211,8 @@ def _collect_evidence(conn: sqlite3.Connection, candidate_id: str) -> list[dict]
         try:
             path = resolve_private_path(r["storage_path"])
             raw = path.read_bytes()[:20000]
-            content = raw.decode("utf-8", errors="replace")
+            # Personal data and credentials never go to the model.
+            content = redact(raw.decode("utf-8", errors="replace"))
         except Exception:
             content = ""
         units.append(
@@ -218,7 +264,10 @@ def analyze_candidate(
     try:
         raw = provider.complete_json(SYSTEM_PROMPT, user_prompt)
     except AIError as exc:
+        log_usage(conn, workspace_id, provider, "klasifikasi halaman", ok=False)
+        conn.commit()
         return {"status": "error", "message": str(exc)}
+    log_usage(conn, workspace_id, provider, "klasifikasi halaman", ok=True)
 
     if isinstance(raw, dict):
         raw["not_a_legal_determination"] = True
@@ -242,6 +291,9 @@ def analyze_candidate(
     )
     # AI never approves or submits; it only moves the candidate into review.
     advance_lifecycle(conn, candidate_id, "NEEDS_REVIEW", category=analysis.category.value)
+    from . import validity
+
+    validity.refresh(conn, candidate_id)
     audit(
         conn, workspace_id, None, "candidate", candidate_id, "ai_analyzed",
         {"classification_id": classification_id, "category": analysis.category.value},

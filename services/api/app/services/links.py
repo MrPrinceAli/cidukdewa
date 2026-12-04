@@ -52,3 +52,93 @@ def sequence_neighbors(host: str, forward: int = 4, backward: int = 2) -> list[s
             out.append(".".join(labels[:idx] + [new_label] + labels[idx + 1:]))
         return out
     return []
+
+
+# <link rel="amphtml|canonical|alternate"> and og:url. Parasite pages injected into
+# institutional sites and SEO mirrors point at the operator's real domain here,
+# often without a single visible <a> link to it.
+_HEAD_RELS = {"amphtml", "canonical", "alternate"}
+
+
+def head_links(soup, base_url: str | None = None, limit: int = 10) -> list[tuple[str, str]]:
+    """(absolute_url, kind) pairs from <link rel=...> and og:url, in document order."""
+    from urllib.parse import urljoin
+
+    out: list[tuple[str, str]] = []
+    seen: set[str] = set()
+
+    def add(href: str | None, kind: str) -> None:
+        href = (href or "").strip()
+        if not href:
+            return
+        url = urljoin(base_url, href) if base_url else href
+        if not url.startswith(("http://", "https://")) or url in seen:
+            return
+        seen.add(url)
+        out.append((url[:500], kind))
+
+    for tag in soup.find_all("link", href=True):
+        rels = tag.get("rel") or []
+        if isinstance(rels, str):
+            rels = rels.split()
+        kind = next((r.lower() for r in rels if r.lower() in _HEAD_RELS), None)
+        if kind:
+            add(tag["href"], kind)
+        if len(out) >= limit:
+            return out
+    og = soup.find("meta", attrs={"property": "og:url"})
+    if og is not None:
+        add(og.get("content"), "og:url")
+    return out[:limit]
+
+
+_BRAND_GENERIC = {
+    "www", "link", "login", "daftar", "situs", "slot", "togel", "judi", "casino", "poker", "toto",
+    "gacor", "maxwin", "bet", "game", "games", "online", "official", "resmi", "alternatif", "vip",
+    "app", "web", "mobile", "amp", "home", "blog", "news", "shop", "store", "admin", "mail",
+}
+
+
+# Free hosting / site-builder platforms: the operator's brand is the subdomain,
+# the registrable label ("pages", "vercel") is the platform's, never a brand.
+PLATFORM_SUFFIXES = (
+    "pages.dev", "workers.dev", "r2.dev", "vercel.app", "netlify.app", "github.io", "gitlab.io",
+    "blogspot.com", "wordpress.com", "web.app", "firebaseapp.com", "appspot.com", "herokuapp.com",
+    "glitch.me", "wixsite.com", "weebly.com", "webflow.io", "framer.app", "framer.website",
+    "carrd.co", "notion.site", "canva.site", "azurewebsites.net", "cloudfront.net", "amazonaws.com",
+    "onrender.com", "fly.dev", "replit.app", "surge.sh", "ngrok.io", "ngrok-free.app", "tumblr.com",
+    "b-cdn.net", "translate.goog", "ampproject.org", "sites.google.com", "000webhostapp.com",
+    "mystrikingly.com", "jimdosite.com", "squarespace.com", "myshopify.com", "bitbucket.io",
+)
+
+
+def is_platform_host(host: str) -> bool:
+    host = host.lower().strip(".")
+    return any(host == p or host.endswith("." + p) for p in PLATFORM_SUFFIXES)
+
+
+def brand_label(host: str) -> str | None:
+    """The operator's brand label of a host: dewapoker88.com -> dewapoker88.
+
+    Uses the registrable label (left of the public suffix). Returns None for
+    labels that are too short or too generic to be a brand, and for hosting
+    platforms (x.pages.dev), whose registrable label belongs to the platform.
+    """
+    if is_platform_host(host):
+        return None
+    labels = [x for x in host.lower().strip(".").split(".") if x]
+    if len(labels) < 2:
+        return None
+    if len(labels) >= 3 and labels[-2] in {"co", "my", "biz", "ac", "go", "or", "sch", "web", "net", "com"}:
+        label = labels[-3]
+    else:
+        label = labels[-2]
+    core = re.sub(r"[-_]?\d+$", "", label)
+    if len(core) < 4 or core in _BRAND_GENERIC or not re.fullmatch(r"[a-z0-9-]+", label):
+        return None
+    return label
+
+
+def brand_stem(label: str) -> str:
+    """Brand label without its trailing serial: watitoto78042 -> watitoto."""
+    return re.sub(r"[-_]?\d+$", "", label)

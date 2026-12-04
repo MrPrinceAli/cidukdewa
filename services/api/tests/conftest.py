@@ -17,6 +17,12 @@ os.environ["AI_MODEL"] = ""
 os.environ["SEARCH_API_KEY"] = ""
 os.environ["TRUSTPOSITIF_ENABLED"] = "0"
 os.environ["SNOWBALL_ENABLED"] = "1"
+os.environ["SNOWBALL_CHAIN"] = "0"
+os.environ["HUNT_NETWORK_EXTRAS"] = "0"
+os.environ["HUNT_AUTO_PROBE"] = "0"
+os.environ["HUNT_AUTO_ENRICH"] = "0"
+os.environ["MIRROR_DOH"] = "0"
+os.environ["URLSCAN_API_KEY"] = ""
 os.environ["AI_AUTO_TRIAGE"] = "0"
 os.environ["ENABLE_PLAYWRIGHT"] = "0"
 
@@ -27,6 +33,9 @@ from app.db import connect, init_db  # noqa: E402
 
 _TABLES_CHILD_FIRST = [
     "audit_events",
+    "fingerprints",
+    "page_facts",
+    "ai_usage",
     "jobs",
     "submissions",
     "review_decisions",

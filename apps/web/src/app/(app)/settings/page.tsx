@@ -10,6 +10,7 @@ import { Field } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { useLang } from "@/lib/i18n";
+import { DiscoveryConfig } from "@/components/discovery-config";
 
 export default function SettingsPage() {
   const { t } = useLang();
@@ -167,6 +168,17 @@ export default function SettingsPage() {
           </Table>
         </CardContent>
       </Card>
+
+      <div className="border-t border-border pt-6">
+        <h2 className="mb-1 font-display text-2xl font-semibold">{L("Sumber, API & plugin pencarian", "Search sources, APIs & plugins")}</h2>
+        <p className="mb-4 max-w-3xl text-sm text-muted-foreground">
+          {L(
+            "Yang dipakai scan terjadwal dan tombol Start di Discovery. Isi API key search (Brave, SerpAPI, Bing, Google) agar perburuan situs pemerintah maksimal.",
+            "Used by scheduled scans and the Discovery Start button. Add a search API key (Brave, SerpAPI, Bing, Google) for the best government-site hunts.",
+          )}
+        </p>
+        <DiscoveryConfig />
+      </div>
     </div>
   );
 }

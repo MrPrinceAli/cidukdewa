@@ -18,8 +18,11 @@ USER_AGENT = "CidukDewaCrawler/0.1 (+https://cidukdewa.local; passive observatio
 MAX_EXCERPT_CHARS = 4000
 
 
-def extract_content(content: bytes, content_type: str) -> dict:
-    result = {"page_title": None, "meta_description": None, "visible_text_excerpt": None, "links": []}
+def extract_content(content: bytes, content_type: str, base_url: str | None = None) -> dict:
+    result = {
+        "page_title": None, "meta_description": None, "visible_text_excerpt": None,
+        "links": [], "link_items": [],
+    }
     if "html" not in (content_type or "").lower():
         return result
     try:
@@ -31,22 +34,45 @@ def extract_content(content: bytes, content_type: str) -> dict:
     meta = soup.find("meta", attrs={"name": "description"})
     if meta and meta.get("content"):
         result["meta_description"] = meta["content"].strip()[:1000]
+    # canonical / amphtml / og:url point at the operator's real domain on SEO mirrors.
+    for tag in soup.find_all("link", href=True):
+        rels = tag.get("rel") or []
+        rels = rels.split() if isinstance(rels, str) else rels
+        kind = next((r.lower() for r in rels if r.lower() in {"amphtml", "canonical", "alternate"}), None)
+        if kind and len(result["link_items"]) < 10:
+            absolute = urljoin(base_url, tag["href"].strip()) if base_url else tag["href"].strip()
+            if absolute.startswith(("http://", "https://")):
+                result["link_items"].append({"url": absolute[:500], "text": kind})
+    og = soup.find("meta", attrs={"property": "og:url"})
+    if og is not None and str(og.get("content", "")).startswith(("http://", "https://")):
+        result["link_items"].append({"url": og["content"].strip()[:500], "text": "og:url"})
     for tag in soup(["script", "style", "noscript", "template"]):
         tag.decompose()
     text = " ".join(soup.get_text(" ", strip=True).split())
     result["visible_text_excerpt"] = text[:MAX_EXCERPT_CHARS]
-    for a in soup.find_all("a", href=True)[:100]:
+    for a in soup.find_all("a", href=True)[:300]:
         href = a["href"].strip()
-        if href.startswith(("http://", "https://", "/")):
+        if not href.startswith(("http://", "https://", "/")):
+            continue
+        if len(result["links"]) < 100:
             result["links"].append(href[:500])
+        absolute = urljoin(base_url, href) if base_url else href
+        if absolute.startswith(("http://", "https://")):
+            label = " ".join(a.get_text(" ", strip=True).split())[:120]
+            result["link_items"].append({"url": absolute[:500], "text": label})
     return result
 
 
 def _screenshot(url: str, timeout_ms: int, max_bytes: int) -> str | None:
+    return _browse(url, timeout_ms, max_bytes)[0]
+
+
+def _browse(url: str, timeout_ms: int, max_bytes: int, want_html: bool = False) -> tuple[str | None, bytes | None]:
+    """Screenshot (base64) and, optionally, the DOM after JavaScript ran."""
     try:
         from playwright.sync_api import sync_playwright
     except Exception:
-        return None
+        return None, None
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
@@ -58,14 +84,17 @@ def _screenshot(url: str, timeout_ms: int, max_bytes: int) -> str | None:
             page = context.new_page()
             page.route("**/*", _guard_browser_request)
             page.goto(url, timeout=timeout_ms, wait_until="domcontentloaded")
+            html = None
+            if want_html:
+                page.wait_for_timeout(3000)
+                html = page.content().encode("utf-8")[:1_500_000]
             data = page.screenshot(full_page=False)
             context.close()
             browser.close()
-            if len(data) > max_bytes:
-                return None
-            return base64.b64encode(data).decode("ascii")
+            shot = base64.b64encode(data).decode("ascii") if len(data) <= max_bytes else None
+            return shot, html
     except Exception:
-        return None
+        return None, None
 
 
 def _guard_browser_request(route) -> None:
@@ -138,18 +167,34 @@ def inspect(
                         "content_type": resp.headers.get("content-type", ""),
                         "content": b"".join(chunks),
                         "final_url": current,
+                        "headers": {
+                            k.lower(): v for k, v in resp.headers.items() if k.lower() != "set-cookie"
+                        },
                     }
                     break
 
         if response is None:
             raise httpx.HTTPError("Tidak ada respons")
 
-        parsed = extract_content(response["content"], response["content_type"])
+        parsed = extract_content(response["content"], response["content_type"], response["final_url"])
         screenshot_b64 = None
+        rendered = False
         if capture_screenshot:
-            screenshot_b64 = _screenshot(
-                response["final_url"], int(timeout * 1000), max_screenshot_bytes
+            # Thin raw HTML on a live page: the content is built by JavaScript, so read
+            # the rendered DOM in the same browser session as the screenshot.
+            thin = (
+                200 <= response["http_status"] < 400
+                and "html" in (response["content_type"] or "").lower()
+                and len(parsed.get("visible_text_excerpt") or "") < 300
             )
+            screenshot_b64, html = _browse(
+                response["final_url"], int(timeout * 1000), max_screenshot_bytes, want_html=thin
+            )
+            if html:
+                again = extract_content(html, "text/html", response["final_url"])
+                if len(again.get("visible_text_excerpt") or "") > len(parsed.get("visible_text_excerpt") or ""):
+                    parsed, rendered = again, True
+                    response["content"], response["content_type"] = html, "text/html"
         return {
             "status": "ok",
             "reason": None,
@@ -159,6 +204,11 @@ def inspect(
             "redirect_chain": redirect_chain,
             "dns_summary": dns_summary,
             "screenshot_base64": screenshot_b64,
+            # Raw public HTML (bounded) and headers so the API can fingerprint the operator.
+            "html": response["content"][:1_500_000].decode("utf-8", errors="ignore")
+            if "html" in (response["content_type"] or "").lower() else "",
+            "response_headers": response.get("headers", {}),
+            "rendered_js": rendered,
             **parsed,
         }
     except SsrfBlockedError as exc:
