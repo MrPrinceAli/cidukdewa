@@ -7,7 +7,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 
 COPY pyproject.toml README.md ./
 COPY app ./app
-RUN pip install --no-cache-dir --upgrade pip && pip install --no-cache-dir -e ".[inspect]" \
+# Newer Playwright drivers need libatomic1, which the slim image lacks.
+RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 \
+    && pip install --no-cache-dir --upgrade pip && pip install --no-cache-dir -e ".[inspect]" \
     && python -m playwright install --with-deps chromium \
     && rm -rf /var/lib/apt/lists/*
 
