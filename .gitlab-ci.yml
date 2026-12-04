@@ -30,7 +30,7 @@ web-build:
   before_script:
     - cd apps/web && npm install --no-audit --no-fund
   script:
-    - cd apps/web && npm run build
+    - npm run build  # before_script already moved into apps/web
   artifacts:
     paths:
       - apps/web/.next
