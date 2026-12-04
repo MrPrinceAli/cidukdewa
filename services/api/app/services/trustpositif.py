@@ -32,6 +32,11 @@ from ..db import connect, utcnow
 LIST_URL = os.getenv(
     "TRUSTPOSITIF_URL", "https://trustpositif.komdigi.go.id/assets/db/domains_isp"
 )
+# Komdigi serves the list only to Indonesian networks; cloud hosts abroad time out.
+# Fallback: a public GitHub mirror of the same domains_isp list, updated hourly and
+# split into domains_NNN.txt parts (listed through the GitHub contents API).
+MIRROR_REPO = os.getenv("TRUSTPOSITIF_MIRROR_REPO", "Skiddle-ID/blocklist")
+MIRROR_PARTS = 5  # used when the contents API is unavailable
 EXPECTED_DOMAINS = 12_000_000
 FALSE_POSITIVE_RATE = 0.0005
 REFRESH_SECONDS = 24 * 3600
@@ -131,6 +136,7 @@ def status() -> dict:
         "source_last_modified": _meta.get("last_modified"),
         "last_error": _last_error.get("message"),
         "last_error_at": _last_error.get("at"),
+        "source": _meta.get("source"),
     }
 
 
@@ -163,26 +169,55 @@ def build(timeout: float = 900.0) -> dict:
         _building.clear()
 
 
-def _build(timeout: float) -> dict:
-    global _bits, _meta
+def _mirror_urls() -> list[str]:
+    raw = f"https://raw.githubusercontent.com/{MIRROR_REPO}/main"
+    try:
+        resp = httpx.get(f"https://api.github.com/repos/{MIRROR_REPO}/contents/", timeout=20)
+        resp.raise_for_status()
+        names = sorted(x["name"] for x in resp.json() if re.fullmatch(r"domains_\d+\.txt", x.get("name", "")))
+        if names:
+            return [f"{raw}/{n}" for n in names]
+    except (httpx.HTTPError, ValueError, TypeError, KeyError):
+        pass
+    return [f"{raw}/domains_{i:03d}.txt" for i in range(1, MIRROR_PARTS + 1)]
+
+
+def _index(urls: list[str], timeout: float) -> tuple[bytearray, int, deque, str | None]:
+    """Stream the list (one or more parts, in order) into a fresh Bloom filter."""
     bits = bytearray((_M + 7) // 8)
     count = 0
     recent: deque[str] = deque(maxlen=RECENT_KEEP)
-    with httpx.stream("GET", LIST_URL, timeout=timeout, follow_redirects=True) as resp:
-        resp.raise_for_status()
-        last_modified = resp.headers.get("last-modified")
-        for line in resp.iter_lines():
-            domain = line.strip().lower()
-            if not domain or domain.startswith("#"):
-                continue
-            for i in _indexes(domain):
-                bits[i >> 3] |= 1 << (i & 7)
-            if _GAMBLING_RX.search(domain):
-                recent.append(domain)
-            count += 1
+    last_modified = None
+    limits = httpx.Timeout(timeout, connect=20.0)
+    for url in urls:
+        with httpx.stream("GET", url, timeout=limits, follow_redirects=True) as resp:
+            resp.raise_for_status()
+            last_modified = resp.headers.get("last-modified") or last_modified
+            for line in resp.iter_lines():
+                domain = line.strip().lower()
+                if not domain or domain.startswith("#"):
+                    continue
+                for i in _indexes(domain):
+                    bits[i >> 3] |= 1 << (i & 7)
+                if _GAMBLING_RX.search(domain):
+                    recent.append(domain)
+                count += 1
+    return bits, count, recent, last_modified
+
+
+def _build(timeout: float) -> dict:
+    global _bits, _meta
+    try:
+        bits, count, recent, last_modified = _index([LIST_URL], timeout)
+        source = LIST_URL
+    except httpx.HTTPError as exc:
+        urls = _mirror_urls()
+        print(f"[trustpositif] Komdigi unreachable ({type(exc).__name__}); using mirror {MIRROR_REPO}", flush=True)
+        bits, count, recent, last_modified = _index(urls, timeout)
+        source = f"github.com/{MIRROR_REPO}"
     if count < MIN_DOMAINS:
         raise RuntimeError(f"Daftar TrustPositif terlalu kecil ({count}); diabaikan")
-    meta = {"m": _M, "k": _K, "count": count, "built_at": utcnow(), "last_modified": last_modified}
+    meta = {"m": _M, "k": _K, "count": count, "built_at": utcnow(), "last_modified": last_modified, "source": source}
     bloom_path, meta_path = _paths()
     bloom_path.parent.mkdir(parents=True, exist_ok=True)
     tmp = bloom_path.with_suffix(".tmp")

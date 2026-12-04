@@ -175,7 +175,9 @@ Adapters run in parallel; the run's stats show each one's count, error, and dura
 
 Every candidate gets a keyword **signal score** (0-100; also flags compromised `.go.id`/`.ac.id`
 sites) and a **TrustPositif status**: the official blocklist (~10M domains) is downloaded daily
-and indexed locally as a Bloom filter, so "already blocked" sites can be hidden.
+and indexed locally as a Bloom filter, so "already blocked" sites can be hidden. Komdigi only serves
+the list to Indonesian networks; a cloud host abroad falls back to the public hourly mirror
+`github.com/Skiddle-ID/blocklist` (`TRUSTPOSITIF_MIRROR_REPO`).
 
 The **Verify** tab shows unreviewed candidates strongest-first, opens each site in one reused
 pop-up window (opener cut before load), and records a decision with one key:

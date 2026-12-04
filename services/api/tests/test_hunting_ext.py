@@ -247,8 +247,55 @@ def test_trustpositif_failure_is_recorded(monkeypatch):
         raise _httpx.ConnectTimeout("timed out")
 
     monkeypatch.setattr(trustpositif.httpx, "stream", boom)
+    monkeypatch.setattr(trustpositif, "_mirror_urls", lambda: ["https://mirror.example/domains_001.txt"])
     monkeypatch.setattr(trustpositif, "_last_error", {})
     with pytest.raises(_httpx.ConnectTimeout):
         trustpositif.build()
     st = trustpositif.status()
     assert st["last_error"].startswith("ConnectTimeout") and st["last_error_at"] and not st["building"]
+
+
+def test_trustpositif_falls_back_to_mirror(monkeypatch, tmp_path):
+    import httpx as _httpx
+
+    from app.services import trustpositif
+
+    parts = {
+        "https://mirror.example/domains_001.txt": "lama-satu.com\nlama-dua.net\n",
+        "https://mirror.example/domains_002.txt": "slotbaru88.xyz\n",
+    }
+    fetched = []
+
+    class Part:
+        headers = {"last-modified": "Fri, 04 Dec 2026 07:43:48 GMT"}
+
+        def __init__(self, body):
+            self.body = body
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def raise_for_status(self):
+            return None
+
+        def iter_lines(self):
+            yield from self.body.splitlines()
+
+    def stream(method, url, **kw):
+        fetched.append(url)
+        if url == trustpositif.LIST_URL:
+            raise _httpx.ConnectTimeout("geo-blocked")
+        return Part(parts[url])
+
+    monkeypatch.setattr(trustpositif.httpx, "stream", stream)
+    monkeypatch.setattr(trustpositif, "_mirror_urls", lambda: list(parts))
+    monkeypatch.setattr(trustpositif, "MIN_DOMAINS", 1)
+    monkeypatch.setattr(trustpositif, "_last_error", {})
+    st = trustpositif.build()
+    assert st["ready"] and st["domains"] == 3 and "Skiddle-ID" in st["source"] and not st["last_error"]
+    assert fetched == [trustpositif.LIST_URL, *parts]
+    assert trustpositif.lookup("slotbaru88.xyz") == "blocked"
+    assert trustpositif.recent_gambling()[-1] == "slotbaru88.xyz"
