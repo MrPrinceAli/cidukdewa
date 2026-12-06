@@ -4,40 +4,26 @@ import type { CSSProperties } from "react";
 import { useLang } from "@/lib/i18n";
 import { Dewa, Ciduk } from "@/components/dewa-chase";
 
-type Tone = "accent" | "success" | "warning" | "muted";
-type Chip = { label: string; tone: Tone };
+// Floating 3D "sticker" cards — judol markers the engine sweeps up around the dewa.
+type Card = {
+  label: string;
+  emoji: string;
+  color: string;
+  x: number; y: number; z: number; // position (%) + depth (cqmin)
+  ry: number; rx: number;          // 3D tilt
+  d: number;                        // float delay (s)
+};
 
-// Outer ring: sample candidate domains + judol markers being swept in.
-const RING_OUT: Chip[] = [
-  { label: "slot-gacor-01.id", tone: "warning" },
-  { label: "togel-online.id", tone: "muted" },
-  { label: "bandar-bola.id", tone: "success" },
-  { label: "maxwin", tone: "accent" },
-  { label: "rtp live", tone: "muted" },
-  { label: "scatter", tone: "warning" },
+const CARDS: Card[] = [
+  { label: "SLOT GACOR",       emoji: "🎰", color: "#a3e635", x: 17, y: 17, z: 70,  ry: 26,  rx: -8, d: 0 },
+  { label: "TOGEL",            emoji: "🔢", color: "#ec4899", x: 82, y: 13, z: 40,  ry: -28, rx: -6, d: 0.6 },
+  { label: "QRIS",             emoji: "💳", color: "#22d3ee", x: 9,  y: 45, z: 90,  ry: 30,  rx: 2,  d: 1.2 },
+  { label: "RTP LIVE",         emoji: "📈", color: "#fb923c", x: 90, y: 47, z: 55,  ry: -30, rx: 2,  d: 0.3 },
+  { label: "ZEUS",             emoji: "⚡", color: "#a78bfa", x: 15, y: 79, z: 60,  ry: 24,  rx: 8,  d: 0.9 },
+  { label: "MAXWIN",           emoji: "💰", color: "#facc15", x: 85, y: 81, z: 75,  ry: -24, rx: 9,  d: 1.5 },
+  { label: "SCATTER",          emoji: "🎲", color: "#34d399", x: 40, y: 7,  z: 20,  ry: 10,  rx: -12, d: 1.8 },
+  { label: "slot-gacor-01.id", emoji: "🔗", color: "#f43f5e", x: 61, y: 93, z: 30,  ry: -8,  rx: 10, d: 2.1 },
 ];
-
-// Inner ring: the keywords/instruments the engine fingerprints on the page.
-const RING_IN: Chip[] = [
-  { label: "slot gacor", tone: "accent" },
-  { label: "togel", tone: "muted" },
-  { label: "QRIS", tone: "success" },
-  { label: "Zeus", tone: "warning" },
-  { label: "pg soft", tone: "muted" },
-];
-
-function orbitItems(chips: Chip[], radius: string) {
-  const n = chips.length;
-  return chips.map((c, i) => (
-    <span
-      key={c.label}
-      className="orbit-item"
-      style={{ "--a": `${(i * 360) / n}deg`, "--r": radius } as CSSProperties}
-    >
-      <span className={`orbit-chip orbit-chip--${c.tone}`}>{c.label}</span>
-    </span>
-  ));
-}
 
 export function OrbitGallery() {
   const { t } = useLang();
@@ -53,25 +39,39 @@ export function OrbitGallery() {
         </span>
       </div>
 
-      <div className="orbit-field" role="img" aria-label={L("Dewa judol sedang diciduk", "The gambling 'god' getting scooped")}>
+      <div className="orbit-field" role="img" aria-label={L("Dewa judol sedang diciduk, dikelilingi bukti", "The gambling 'god' getting scooped, surrounded by evidence")}>
         <span className="orbit-grid" aria-hidden="true" />
 
-        {/* orbiting evidence */}
-        <div className="orbit orbit-out" aria-hidden="true">{orbitItems(RING_OUT, "41cqmin")}</div>
-        <div className="orbit orbit-in" aria-hidden="true">{orbitItems(RING_IN, "26cqmin")}</div>
+        <div className="orbit-scene" aria-hidden="true">
+          {/* 3D swirl rings */}
+          <span className="oswirl" />
+          <span className="oswirl oswirl-2" />
 
-        {/* center: the dewa, caught */}
-        <div className="orbit-core" aria-hidden="true">
-          <span className="orbit-spot" />
-          <span className="orbit-reticle" />
-          <span className="orbit-pulse" />
-          <div className="orbit-dewa">
-            <Dewa />
+          {/* floating sticker cards */}
+          {CARDS.map((c) => (
+            <div
+              key={c.label}
+              className="ocard"
+              style={{
+                "--x": `${c.x}%`, "--y": `${c.y}%`, "--z": `${c.z}px`,
+                "--ry": `${c.ry}deg`, "--rx": `${c.rx}deg`, "--d": `${c.d}s`, "--c": c.color,
+              } as CSSProperties}
+            >
+              <div className="ocard-float">
+                <div className="ocard-art"><span>{c.emoji}</span></div>
+                <div className="ocard-cap">{c.label}</div>
+              </div>
+            </div>
+          ))}
+
+          {/* center: the dewa, caught */}
+          <div className="orbit-core">
+            <span className="orbit-spot" />
+            <span className="orbit-pulse" />
+            <div className="orbit-dewa"><Dewa /></div>
+            <div className="orbit-scoop"><Ciduk /></div>
+            <span className="orbit-tag">CIDUK!</span>
           </div>
-          <div className="orbit-scoop">
-            <Ciduk />
-          </div>
-          <span className="orbit-tag">CIDUK!</span>
         </div>
       </div>
 
