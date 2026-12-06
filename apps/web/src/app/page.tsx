@@ -23,10 +23,10 @@ const STEPS = [
   },
   {
     n: "02",
-    idTitle: "Periksa",
-    enTitle: "Inspect",
-    idBody: "GET pasif ke halaman publik, SSRF dicek tiap lompatan. AI (DeepSeek via Netra) mengklasifikasi kategori; tiap bukti di-hash.",
-    enBody: "Passive GET on public pages, SSRF checked on every hop. AI (DeepSeek via Netra) classifies the category; every artifact is hashed.",
+    idTitle: "Exploit",
+    enTitle: "Exploit",
+    idBody: "Assessment non-destruktif ber-scope: 12 check dalam 4 workflow (surface, exposure, injection, API) plus AI triage. Temuan masuk antrean validasi.",
+    enBody: "Scope-gated non-destructive assessment: 12 checks across 4 workflows (surface, exposure, injection, API) plus AI triage. Findings flow into the validation queue.",
   },
   {
     n: "03",
