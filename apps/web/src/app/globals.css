@@ -292,10 +292,11 @@
   .reveal { opacity: 1; transform: none; }
   .chase-run { left: 35%; }
   .chase-overlay { display: none; }
-  .oswirl, .ocard-float, .orbit-dewa, .orbit-spot, .orbit-pulse, .orbit-scoop, .orbit-tag, .orbit-live { animation: none !important; }
+  .oswirl, .otoken-f, .orbit-dewa, .orbit-spot, .orbit-pulse, .orbit-scoop, .orbit-tag, .orbit-live { animation: none !important; }
+  .orbit-scene { transform: rotateX(7deg) !important; }
 }
 
-/* Orbit gallery (3D) — judol "dewa" getting scooped amid floating evidence (components/orbit-gallery.tsx) */
+/* Orbit gallery — brutalist boxless type blending around the scooped dewa (components/orbit-gallery.tsx) */
 .orbit-field {
   container-type: size;
   position: relative;
@@ -304,23 +305,18 @@
   overflow: hidden;
   perspective: 1000px;
   perspective-origin: 50% 42%;
-  background:
-    radial-gradient(130% 120% at 50% 60%, hsl(var(--accent) / 0.08), transparent 62%),
-    hsl(var(--card));
-}
-.orbit-grid {
-  position: absolute; inset: 0;
-  background-image:
-    linear-gradient(to right, hsl(var(--foreground) / 0.045) 1px, transparent 1px),
-    linear-gradient(to bottom, hsl(var(--foreground) / 0.045) 1px, transparent 1px);
-  background-size: 11cqmin 11cqmin;
-  -webkit-mask-image: radial-gradient(75% 75% at 50% 50%, #000 40%, transparent 88%);
-  mask-image: radial-gradient(75% 75% at 50% 50%, #000 40%, transparent 88%);
+  --mx: 0; --my: 0; --sy: 0;
+  background: radial-gradient(130% 120% at 50% 58%, hsl(var(--accent) / 0.07), transparent 62%);
 }
 .orbit-scene {
   position: absolute; inset: 0;
   transform-style: preserve-3d;
-  transform: rotateX(8deg);
+  transform:
+    translateY(calc(var(--sy) * 44px))
+    rotateX(calc(7deg + var(--my) * -6deg))
+    rotateY(calc(var(--mx) * 10deg));
+  transition: transform 0.2s ease-out;
+  will-change: transform;
 }
 
 /* 3D swirl rings */
@@ -344,43 +340,43 @@
 }
 @keyframes oswirl-spin { to { transform: rotateX(72deg) rotateZ(360deg); } }
 
-/* floating sticker cards */
-.ocard {
+/* brutalist floating words — no boxes */
+.otoken {
   position: absolute; top: var(--y); left: var(--x);
-  width: 22cqmin;
-  transform: translate(-50%, -50%) translateZ(var(--z)) rotateY(var(--ry)) rotateX(var(--rx));
+  transform: translate(-50%, -50%) translateZ(var(--z)) rotate(var(--rot));
   transform-style: preserve-3d;
+  pointer-events: none;
 }
-.ocard-float {
-  animation: ocard-bob 5s ease-in-out infinite;
+.otoken-f {
+  display: block;
+  font-family: var(--font-mono), "JetBrains Mono", ui-monospace, monospace;
+  font-weight: 700;
+  font-size: var(--s);
+  letter-spacing: -0.02em;
+  line-height: 0.9;
+  white-space: nowrap;
+  text-transform: uppercase;
+  animation: otoken-bob 5s ease-in-out infinite;
   animation-delay: var(--d);
 }
-.ocard-art {
-  height: 15cqmin;
-  display: grid; place-items: center;
-  border-radius: 7px 7px 0 0;
-  background: linear-gradient(140deg, var(--c), hsl(0 0% 0% / 0.35));
-  border: 1px solid hsl(0 0% 100% / 0.25);
-  border-bottom: none;
-  box-shadow: 0 10px 22px hsl(0 0% 0% / 0.5), inset 0 1px 0 hsl(0 0% 100% / 0.35);
+.otoken--fill .otoken-f { color: var(--c); text-shadow: 0.5cqmin 0.5cqmin 0 hsl(0 0% 0% / 0.6); }
+.otoken--out .otoken-f {
+  color: transparent;
+  -webkit-text-stroke: 1.4px var(--c);
 }
-.ocard-art span { font-size: 7cqmin; line-height: 1; filter: drop-shadow(0 1px 2px hsl(0 0% 0% / 0.4)); }
-.ocard-cap {
-  border-radius: 0 0 7px 7px;
-  background: hsl(0 0% 7%);
-  border: 1px solid hsl(var(--border));
-  border-top: none;
-  color: hsl(var(--foreground));
-  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
-  font-size: 2.6cqmin; letter-spacing: 0.02em; text-align: center;
-  padding: 1.6cqmin 1cqmin; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+.otoken--ghost .otoken-f {
+  font-family: var(--font-display), "Fraunces", Georgia, serif;
+  font-weight: 900;
+  color: transparent;
+  -webkit-text-stroke: 1.6px hsl(var(--foreground) / 0.1);
+  letter-spacing: -0.04em;
 }
-@keyframes ocard-bob {
-  0%, 100% { transform: translateY(0) rotate(-1.5deg); }
-  50%      { transform: translateY(-3cqmin) rotate(1.5deg); }
+@keyframes otoken-bob {
+  0%, 100% { transform: translateY(0) rotate(-1deg); }
+  50%      { transform: translateY(-2.4cqmin) rotate(1deg); }
 }
 
-/* center dewa */
+/* center: the dewa */
 .orbit-core {
   position: absolute; top: 50%; left: 50%;
   width: 40cqmin; height: 40cqmin; margin: -20cqmin 0 0 -20cqmin;
@@ -390,7 +386,7 @@
 .orbit-spot {
   position: absolute; top: 50%; left: 50%; width: 44cqmin; height: 44cqmin; margin: -22cqmin 0 0 -22cqmin;
   border-radius: 50%;
-  background: radial-gradient(circle, hsl(var(--accent) / 0.32), transparent 66%);
+  background: radial-gradient(circle, hsl(var(--accent) / 0.30), transparent 66%);
   animation: orbit-breathe 3.6s ease-in-out infinite;
 }
 .orbit-pulse {
@@ -412,10 +408,11 @@
 }
 .orbit-tag {
   position: absolute; top: 2%; right: -4%; z-index: 4;
-  padding: 2px 7px; border-radius: 3px;
-  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  padding: 2px 7px;
+  font-family: var(--font-mono), "JetBrains Mono", ui-monospace, monospace;
   font-size: 10px; font-weight: 700; letter-spacing: 0.08em;
   color: hsl(var(--background)); background: hsl(var(--accent));
+  box-shadow: 3px 3px 0 hsl(0 0% 0% / 0.7);
   animation: orbit-pop 2.4s ease-in-out infinite;
 }
 .orbit-live { animation: orbit-breathe 2s ease-in-out infinite; }
