@@ -25,22 +25,29 @@ const STEPS = [
     n: "01",
     idTitle: "Temukan",
     enTitle: "Discover",
-    idBody: "Feed publik, pencarian terarah, dan seed berjalan sesuai jadwal.",
-    enBody: "Public feeds, targeted search, and seed links run on a schedule.",
+    idBody: "Feed publik, pencarian terarah, blocklist TrustPositif Komdigi, dan seed berjalan terjadwal.",
+    enBody: "Public feeds, targeted search, the TrustPositif (Komdigi) blocklist, and seed links run on a schedule.",
   },
   {
     n: "02",
     idTitle: "Periksa",
     enTitle: "Inspect",
-    idBody: "GET pasif ke halaman publik. SSRF dicek di setiap lompatan.",
-    enBody: "Passive GET on public pages, with SSRF checks on every hop.",
+    idBody: "GET pasif ke halaman publik, SSRF dicek tiap lompatan. AI (DeepSeek via Netra) mengklasifikasi kategori; tiap bukti di-hash.",
+    enBody: "Passive GET on public pages, SSRF checked on every hop. AI (DeepSeek via Netra) classifies the category; every artifact is hashed.",
   },
   {
     n: "03",
-    idTitle: "Putuskan",
-    enTitle: "Decide",
-    idBody: "Analis membaca bukti, menulis alasan, lalu memilih.",
-    enBody: "Your analyst reviews the evidence and records a reason.",
+    idTitle: "Klaster & skor",
+    enTitle: "Cluster & score",
+    idBody: "Domain dikelompokkan jadi jaringan operator; poin diperkirakan per item bukti handbook, dibatasi per klaster.",
+    enBody: "Domains are grouped into operator networks; points are estimated per handbook evidence item, capped per cluster.",
+  },
+  {
+    n: "04",
+    idTitle: "Putuskan & susun berkas",
+    enTitle: "Decide & package",
+    idBody: "Analis membaca bukti lalu menetapkan VALID. Berkas dossier.pdf + claims.json tersusun siap submit — tanpa auto-submit.",
+    enBody: "Your analyst reads the evidence and marks it VALID. A dossier.pdf + claims.json package is assembled, ready to submit — never auto-submitted.",
   },
 ];
 
@@ -173,13 +180,13 @@ export default function LandingPage() {
           <div className="border-t border-foreground/15 pt-10">
             <div className="flex flex-wrap items-end justify-between gap-4">
               <h2 className="font-display text-2xl font-semibold sm:text-3xl">
-                {L("Tiga langkah sederhana.", "Three simple steps.")}
+                {L("Empat langkah sederhana.", "Four simple steps.")}
               </h2>
               <p className="max-w-md text-sm text-muted-foreground">
                 {L("Mesin menyisir sinyal. Analis menilai bukti.", "The engine sweeps signals. The analyst judges evidence.")}
               </p>
             </div>
-            <div className="mt-10 grid gap-10 sm:grid-cols-3">
+            <div className="mt-10 grid gap-10 sm:grid-cols-2 lg:grid-cols-4">
               {STEPS.map((step) => (
                 <div key={step.n}>
                   <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-accent">{step.n}</div>

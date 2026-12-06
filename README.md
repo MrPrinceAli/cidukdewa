@@ -135,13 +135,14 @@ OpenAI-compatible provider. Two options:
 
 ## App flow
 
-The app has three steps plus a list, with Settings at the bottom of the sidebar:
+The app has four steps plus a list, with Settings at the bottom of the sidebar:
 
 | Menu | What it does |
 |---|---|
 | **1. Discovery** | Pick the scope (all sites, or government & campus sites), the categories (one, several or all: online gambling, illegal lending, phishing & scams, illegal investment, fake jobs, illegal drugs) and how many VALID sites to find, then press Start. A background hunt runs scan rounds with the matching hunters, inspects the strongest leads and stops at the target, after `HUNT_JOB_MAX_MINUTES` (20), or when the sources run dry. Progress, per-source results and found links show live. |
-| **2. Verify** | VALID links first; the analyst confirms each one (illegal / not illegal / unsure). |
-| **3. Siap Submit** | Confirmed links in batches of 20 for the organizer's form, then the organizer's verdict per link. |
+| **2. Exploit** | Pick a link from Discovery (or paste a URL), choose the non-destructive check workflow, fill the inline authorization fields, and start. The page shows every check and the AI triage step as a live timeline; findings flow to Verify. |
+| **3. Verify** | Validate findings from Exploit: CONFIRMED / false positive / needs evidence. Candidate link verification lives at `/verify/candidates`. |
+| **4. Siap Submit** | Confirmed links in batches of 20 for the organizer's form, then the organizer's verdict per link. |
 | **Daftar** | Every link ever found with its stage (not checked, valid awaiting Verify, queued, sent, organizer verdict) and validity. |
 | **Settings** | AI provider, search API keys, hunter plugins, keywords, schedule and manual/CSV intake. |
 
@@ -183,6 +184,8 @@ The **Verify** tab shows unreviewed candidates strongest-first, opens each site 
 pop-up window (opener cut before load), and records a decision with one key:
 `V` illegal, `B` not illegal, `R` unsure, `S` skip, `O` open. "Illegal" can go straight to the
 submission queue; submitting to the organizer stays manual.
+
+The **Exploit** tab is the assessment workspace. It never scans a target without an authorization record: picking a Discovery link (or pasting a URL) still requires the authorization reference, the authorizing person, and the attestation in the same panel, and the server re-checks the engagement before the first request. The scan runs check by check, and the timeline shows each check plus the AI triage step. Findings land under **Verify**, where the analyst decides CONFIRMED / false positive / needs evidence; the candidate review workflow moved to `/verify/candidates`. Defacement, RCE execution, credential attacks, persistence, and data extraction are not part of the module.
 
 ## Siap Submit (contest flow)
 

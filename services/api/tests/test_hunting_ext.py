@@ -128,6 +128,7 @@ def test_render_is_skipped_for_rich_pages():
 def test_contest_window_speeds_up_the_schedule(ctx, monkeypatch):
     conn, ws, _ = ctx
     inside = datetime(2026, 12, 6, 3, 0, tzinfo=UTC)  # 6 Dec 10.00 WIB
+    monkeypatch.setenv("CONTEST_INTERVAL_MINUTES", "10")
     assert de.contest_interval(inside) == 10
     assert de.contest_interval(datetime(2026, 12, 8, tzinfo=UTC)) == 0
     monkeypatch.setattr(de, "contest_interval", lambda now=None: 10)

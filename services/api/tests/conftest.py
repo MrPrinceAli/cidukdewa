@@ -32,6 +32,11 @@ from app.config import get_settings  # noqa: E402
 from app.db import connect, init_db  # noqa: E402
 
 _TABLES_CHILD_FIRST = [
+    "assessment_requests",
+    "assessment_check_runs",
+    "assessment_findings",
+    "assessment_scans",
+    "assessment_engagements",
     "audit_events",
     "fingerprints",
     "page_facts",
@@ -47,6 +52,7 @@ _TABLES_CHILD_FIRST = [
     "discovery_runs",
     "workspace_ai_settings",
     "workspace_discovery_settings",
+    "workspace_attestations",
 ]
 
 

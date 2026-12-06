@@ -66,6 +66,12 @@ from .services.candidates import (
     get_candidate,
     list_candidates,
 )
+from .services.assessment import ai as assessment_ai
+from .services.assessment import attestation as assessment_attestation
+from .services.assessment import engine as assessment_engine
+from .services.assessment import findings as assessment_findings
+from .services.assessment import report as assessment_report
+from .services.assessment import scope as assessment_scope
 from .services.review import ReviewError, record_review
 
 APP_DIR = Path(__file__).resolve().parent
@@ -555,6 +561,247 @@ def api_put_ai_settings(request: Request, payload: dict, conn=Depends(get_db)):
     return ai_settings.masked_status(conn, user["workspace_id"])
 
 
+# --- Authorized assessment: scope-gated, non-destructive -------------------
+#
+# Every outbound request is authorized by assessment_scope against an active
+# engagement (authorization reference + validity window + host allowlist). The
+# check set is read-only; see services/assessment for the contract.
+
+
+@api.get("/v1/assessment/checks")
+def api_assessment_checks(request: Request):
+    auth.require_api_user(request)
+    return {
+        "checks": assessment_engine.available_checks(),
+        "workflows": assessment_engine.available_workflows(),
+    }
+
+
+@api.get("/v1/assessment/engagements")
+def api_assessment_engagements(request: Request, conn=Depends(get_db)):
+    user = auth.require_api_user(request)
+    return {"engagements": assessment_scope.list_engagements(conn, user["workspace_id"])}
+
+
+@api.post("/v1/assessment/engagements")
+def api_assessment_create_engagement(request: Request, payload: dict, conn=Depends(get_db)):
+    user = auth.require_api_user(request)
+    if payload.get("attestation") is not True:
+        raise HTTPException(
+            status_code=422,
+            detail="Atestasi otorisasi wajib: konfirmasikan bahwa pengujian tercakup izin tertulis.",
+        )
+    try:
+        engagement = assessment_scope.create_engagement(
+            conn, user["workspace_id"], user["user_id"], payload
+        )
+    except assessment_scope.ScopeError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"engagement": engagement}
+
+
+@api.get("/v1/assessment/attestation")
+def api_assessment_get_attestation(request: Request, conn=Depends(get_db)):
+    user = auth.require_api_user(request)
+    return {"attestation": assessment_attestation.get(conn, user["workspace_id"])}
+
+
+@api.post("/v1/assessment/attestation")
+def api_assessment_save_attestation(request: Request, payload: dict, conn=Depends(get_db)):
+    user = auth.require_api_user(request)
+    try:
+        record = assessment_attestation.save(
+            conn,
+            user["workspace_id"],
+            user["user_id"],
+            authorization_ref=str(payload.get("authorization_ref", "")),
+            authorized_by=str(payload.get("authorized_by", "")),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"attestation": record}
+
+
+@api.post("/v1/assessment/engagements/{engagement_id}/revoke")
+def api_assessment_revoke_engagement(
+    request: Request, engagement_id: str, conn=Depends(get_db)
+):
+    user = auth.require_api_user(request)
+    engagement = assessment_scope.revoke_engagement(
+        conn, user["workspace_id"], engagement_id, user["user_id"]
+    )
+    if not engagement:
+        raise HTTPException(status_code=404, detail="Engagement tidak ditemukan")
+    return {"engagement": engagement}
+
+
+@api.post("/v1/assessment/quick-scan")
+def api_assessment_quick_scan(request: Request, payload: dict, conn=Depends(get_db)):
+    """One-step flow used by the Exploit page: pick a URL, start.
+
+    The operator records the authorization attestation once per workspace; after
+    that, scans carry no authorization block. Until then, the first quick-scan
+    accepts the attestation fields and stores them.
+    """
+    user = auth.require_api_user(request)
+    target = str(payload.get("target_url", "")).strip()
+    if not target:
+        raise HTTPException(status_code=422, detail="Target URL wajib diisi")
+    selected = payload.get("checks")
+    if not isinstance(selected, list):
+        selected = None
+    attestation = assessment_attestation.get(conn, user["workspace_id"])
+    try:
+        host = assessment_scope.normalize_host(target)
+        if attestation is None:
+            if payload.get("attestation") is not True:
+                raise HTTPException(
+                    status_code=422,
+                    detail="Atestasi sekali diperlukan: isi referensi otorisasi lalu konfirmasi.",
+                )
+            attestation = assessment_attestation.save(
+                conn,
+                user["workspace_id"],
+                user["user_id"],
+                authorization_ref=str(payload.get("authorization_ref", "")),
+                authorized_by=str(payload.get("authorized_by", "")),
+            )
+        engagement = assessment_scope.active_engagement(conn, user["workspace_id"], host)
+        if engagement is None:
+            engagement = assessment_scope.create_engagement(
+                conn,
+                user["workspace_id"],
+                user["user_id"],
+                {
+                    "name": str(payload.get("name") or f"Assessment {host}"),
+                    "organization": "",
+                    "authorization_ref": attestation["authorization_ref"],
+                    "authorized_by": attestation["attested_by"],
+                    "scope_note": "Auto-created by quick scan",
+                    "targets": [host],
+                },
+            )
+        scan = assessment_engine.start_scan(
+            conn,
+            user["workspace_id"],
+            user["user_id"],
+            engagement_id=engagement["id"],
+            target_url=target,
+            selected_checks=[str(item) for item in selected] if selected else None,
+        )
+    except assessment_scope.ScopeViolation as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except assessment_scope.ScopeError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except assessment_engine.ScanError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    return {"scan": scan, "engagement": engagement}
+
+
+@api.post("/v1/assessment/scans")
+def api_assessment_start_scan(request: Request, payload: dict, conn=Depends(get_db)):
+    user = auth.require_api_user(request)
+    selected = payload.get("checks")
+    if not isinstance(selected, list):
+        selected = None
+    try:
+        scan = assessment_engine.start_scan(
+            conn,
+            user["workspace_id"],
+            user["user_id"],
+            engagement_id=str(payload.get("engagement_id", "")),
+            target_url=str(payload.get("target_url", "")),
+            selected_checks=[str(item) for item in selected] if selected else None,
+        )
+    except assessment_scope.ScopeViolation as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except assessment_scope.ScopeError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except assessment_engine.ScanError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    return {"scan": scan}
+
+
+@api.get("/v1/assessment/scans")
+def api_assessment_scans(
+    request: Request, engagement_id: str | None = None, conn=Depends(get_db)
+):
+    user = auth.require_api_user(request)
+    return {"scans": assessment_engine.list_scans(conn, user["workspace_id"], engagement_id)}
+
+
+@api.get("/v1/assessment/scans/{scan_id}")
+def api_assessment_scan(request: Request, scan_id: str, conn=Depends(get_db)):
+    user = auth.require_api_user(request)
+    detail = assessment_engine.scan_detail(conn, user["workspace_id"], scan_id)
+    if not detail:
+        raise HTTPException(status_code=404, detail="Scan tidak ditemukan")
+    return detail
+
+
+@api.post("/v1/assessment/scans/{scan_id}/ai")
+def api_assessment_ai(request: Request, scan_id: str, conn=Depends(get_db)):
+    user = auth.require_api_user(request)
+    result = assessment_ai.narrative(conn, user["workspace_id"], scan_id)
+    if result.get("status") == "not_found":
+        raise HTTPException(status_code=404, detail=result.get("message", "Scan tidak ditemukan"))
+    return result
+
+
+@api.get("/v1/assessment/scans/{scan_id}/report")
+def api_assessment_report(request: Request, scan_id: str, conn=Depends(get_db)):
+    user = auth.require_api_user(request)
+    markdown = assessment_report.build_markdown(conn, user["workspace_id"], scan_id)
+    if markdown is None:
+        raise HTTPException(status_code=404, detail="Scan tidak ditemukan")
+    return Response(
+        content=markdown,
+        media_type="text/markdown; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="assessment-{scan_id[:8]}.md"'
+        },
+    )
+
+
+# --- Finding triage (Verify page) ------------------------------------------
+
+
+@api.get("/v1/assessment/findings")
+def api_assessment_findings(
+    request: Request,
+    review_status: str | None = None,
+    severity: str | None = None,
+    limit: int = 100,
+    conn=Depends(get_db),
+):
+    user = auth.require_api_user(request)
+    return assessment_findings.queue(
+        conn, user["workspace_id"], review_status=review_status,
+        severity=severity, limit=limit,
+    )
+
+
+@api.post("/v1/assessment/findings/{finding_id}/review")
+def api_assessment_review_finding(
+    request: Request, finding_id: str, payload: dict, conn=Depends(get_db)
+):
+    user = auth.require_api_user(request)
+    try:
+        finding = assessment_findings.review(
+            conn,
+            user["workspace_id"],
+            finding_id,
+            actor_id=user["user_id"],
+            decision=str(payload.get("decision", "")),
+            reason=str(payload.get("reason", "")),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if not finding:
+        raise HTTPException(status_code=404, detail="Temuan tidak ditemukan")
+    return {"finding": finding}
+
+
 @api.get("/v1/dashboard/summary")
 def api_dashboard(request: Request, conn=Depends(get_db)):
     user = auth.require_api_user(request)
@@ -958,6 +1205,46 @@ def api_hunt_clusters(request: Request, limit: int = 100, conn=Depends(get_db)):
         facts_by_domain = {m["domain"]: fingerprints.load_facts(conn, m["id"]) for m in c["domains"]}
         c["scoring"] = scoring.cluster_scoring(c, facts_by_domain)
     return {"clusters": shown, "total": len(built)}
+
+
+@api.get("/v1/hunt/dossier")
+def api_hunt_dossier_packages(request: Request, conn=Depends(get_db)):
+    user = auth.require_api_user(request)
+    from .services import dossier
+
+    return dossier.packages(conn, user["workspace_id"])
+
+
+@api.get("/v1/hunt/dossier/{candidate_id}/download")
+def api_hunt_dossier_download(
+    request: Request, candidate_id: str, team: str = "Tim CidukDewa",
+    contact: str = "", conn=Depends(get_db),
+):
+    import io
+    import json
+    import zipfile
+
+    user = auth.require_api_user(request)
+    from .services import dossier
+
+    try:
+        pdf, doc = dossier.build_submission(
+            conn, user["workspace_id"], candidate_id,
+            team=(team or "Tim CidukDewa").strip()[:120], contact=(contact or "").strip()[:200],
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("dossier.pdf", pdf)
+        z.writestr("claims.json", json.dumps(doc, indent=2, ensure_ascii=False))
+    buf.seek(0)
+    name = doc["seed_domain"].replace(".", "_")
+    return StreamingResponse(
+        buf, media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="submission_{name}.zip"'},
+    )
 
 
 @api.post("/v1/hunt/candidates/{candidate_id}/enrich")

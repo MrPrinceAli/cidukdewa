@@ -914,7 +914,7 @@ def contest_interval(now: datetime | None = None) -> int:
         return 0
     if not (start - timedelta(hours=2) <= now < end):
         return 0
-    return max(1, _to_int(os.getenv("CONTEST_INTERVAL_MINUTES"), 10))
+    return _to_int(os.getenv("CONTEST_INTERVAL_MINUTES"), 10)
 
 
 def _keep_fresh(conn: sqlite3.Connection) -> None:

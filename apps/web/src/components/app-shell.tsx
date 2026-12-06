@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { ListChecks, Radar, Settings2, LogOut, ScanEye, Trophy, Network } from "lucide-react";
+import { ListChecks, Radar, Settings2, LogOut, ScanEye, Trophy, Network, Crosshair } from "lucide-react";
 import { api } from "@/lib/api";
 import type { User } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -11,12 +11,13 @@ import { LanguageToggle } from "@/components/language-toggle";
 import { BrandMark } from "@/components/brand";
 import { NewLinkNotifier } from "@/components/new-link-notifier";
 
-// The workflow, in order: find -> verify -> send. Settings sits apart at the bottom.
+// The workflow: find -> assess -> verify -> cluster -> send.
 const NAV = [
   { href: "/discovery", id: "1. Discovery", en: "1. Discovery", icon: Radar },
-  { href: "/verify", id: "2. Verify", en: "2. Verify", icon: ScanEye },
-  { href: "/clusters", id: "3. Klaster", en: "3. Clusters", icon: Network },
-  { href: "/hunt", id: "4. Siap Submit", en: "4. Ready to Submit", icon: Trophy },
+  { href: "/exploit", id: "2. Exploit", en: "2. Exploit", icon: Crosshair },
+  { href: "/verify", id: "3. Verify", en: "3. Verify", icon: ScanEye },
+  { href: "/clusters", id: "4. Klaster", en: "4. Clusters", icon: Network },
+  { href: "/hunt", id: "5. Siap Submit", en: "5. Ready to Submit", icon: Trophy },
   { href: "/candidates", id: "Daftar", en: "All links", icon: ListChecks },
 ];
 const SETTINGS = { href: "/settings", id: "Pengaturan", en: "Settings", icon: Settings2 };

@@ -14,6 +14,11 @@ def test_domain_items_public_evidence():
     codes = {i["code"] for i in scoring.domain_items(facts, "VALID")}
     assert {"EVID_BASIC","EVID_KEYWORD","EVID_ACTIVE","EVID_FINGERPRINT","LINK_ALT","PAY_BANK","PAY_QRIS","ADS_NETWORK","ADS_STORE"} <= codes
 
+def test_legal_claim_scored_from_public_facts():
+    facts = {"legal_claims": [{"claim": "Berlisensi PAGCOR"}, {"claim": "18+"}]}
+    items = {i["code"]: i for i in scoring.domain_items(facts, "VALID")}
+    assert "LEGAL_CLAIM" in items and items["LEGAL_CLAIM"]["points"] == 2
+
 def test_cluster_cap_20():
     cluster = {"independent_classes": 2, "verified": ["a.com","b.com","c.com"],
                "domains": [{"domain":"a.com","validity":"VALID"},{"domain":"b.com","validity":"VALID"}]}

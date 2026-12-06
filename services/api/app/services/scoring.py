@@ -43,6 +43,8 @@ ITEM_POINTS: dict[str, tuple[int, str]] = {
     "ADS_AUDIT": (3, "Audit pelacak lengkap (GA/GTM/pixel)"),
     "ADS_STORE": (3, "APK atau Play Store listing"),
     "ADS_REDIRECT": (3, "Rantai redirect iklan ke mirror"),
+    # LEGAL — klaim legal yang tercantum di halaman (publik)
+    "LEGAL_CLAIM": (2, "Klaim lisensi/ToS/badge 18+/kontak resmi terdokumentasi"),
 }
 
 VERIFIED = {"VALID", "BLOCKED_ID"}
@@ -93,6 +95,9 @@ def domain_items(facts: dict, validity: str | None) -> list[dict]:
         add("ADS_STORE")
     if facts.get("declared_links"):
         add("ADS_REDIRECT")
+
+    if facts.get("legal_claims"):
+        add("LEGAL_CLAIM", f"{len(facts['legal_claims'])} klaim legal terdokumentasi")
     return items
 
 

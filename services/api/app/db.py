@@ -175,6 +175,15 @@ CREATE TABLE IF NOT EXISTS submissions (
     created_at TEXT NOT NULL
 );
 
+-- One-time per-workspace attestation for the assessment module. Recorded once
+-- by the operator; scans afterwards carry no per-target authorization block.
+CREATE TABLE IF NOT EXISTS workspace_attestations (
+    workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id),
+    attested_by TEXT NOT NULL,
+    authorization_ref TEXT NOT NULL,
+    attested_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS workspace_discovery_settings (
     workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id),
     enabled INTEGER NOT NULL DEFAULT 1,
@@ -265,6 +274,105 @@ CREATE TABLE IF NOT EXISTS ai_usage (
     created_at TEXT NOT NULL
 );
 
+-- --- Authorized web-assessment module -------------------------------------
+-- An engagement is an explicit authorization record: who authorized it, under
+-- which reference, for which exact hosts, and until when. The assessment engine
+-- is fail-closed: a request is only sent when its host matches an active row.
+CREATE TABLE IF NOT EXISTS assessment_engagements (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+    name TEXT NOT NULL,
+    organization TEXT NOT NULL DEFAULT '',
+    authorization_ref TEXT NOT NULL,
+    authorized_by TEXT NOT NULL,
+    scope_note TEXT NOT NULL DEFAULT '',
+    targets TEXT NOT NULL DEFAULT '[]',
+    profile TEXT NOT NULL DEFAULT 'safe',
+    valid_from TEXT NOT NULL,
+    valid_to TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('active','revoked')),
+    created_by TEXT,
+    created_at TEXT NOT NULL,
+    revoked_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS assessment_scans (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+    engagement_id TEXT NOT NULL REFERENCES assessment_engagements(id),
+    target_url TEXT NOT NULL,
+    hostname TEXT NOT NULL,
+    profile TEXT NOT NULL DEFAULT 'safe',
+    status TEXT NOT NULL CHECK (status IN ('queued','running','completed','failed')),
+    checks TEXT NOT NULL DEFAULT '[]',
+    request_count INTEGER NOT NULL DEFAULT 0,
+    finding_counts TEXT NOT NULL DEFAULT '{}',
+    ai_summary TEXT,
+    ai_summary_at TEXT,
+    error TEXT,
+    started_at TEXT,
+    completed_at TEXT,
+    created_by TEXT,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS assessment_findings (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+    scan_id TEXT NOT NULL REFERENCES assessment_scans(id),
+    check_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    severity TEXT NOT NULL CHECK (severity IN ('INFO','LOW','MEDIUM','HIGH','CRITICAL')),
+    confidence TEXT NOT NULL CHECK (confidence IN ('CONFIRMED','INDICATOR','OBSERVATION')),
+    endpoint TEXT,
+    evidence TEXT NOT NULL DEFAULT '{}',
+    remediation TEXT NOT NULL DEFAULT '',
+    reference_links TEXT NOT NULL DEFAULT '[]',
+    review_status TEXT NOT NULL DEFAULT 'PENDING'
+        CHECK (review_status IN ('PENDING','CONFIRMED','FALSE_POSITIVE','NEEDS_EVIDENCE')),
+    review_reason TEXT,
+    reviewed_by TEXT,
+    reviewed_at TEXT,
+    created_at TEXT NOT NULL
+);
+
+-- Step-by-step progress for the Exploit page: one row per check plus the AI
+-- triage step, updated by the scan worker as it runs.
+CREATE TABLE IF NOT EXISTS assessment_check_runs (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+    scan_id TEXT NOT NULL REFERENCES assessment_scans(id),
+    check_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    workflow TEXT NOT NULL DEFAULT 'other',
+    position INTEGER NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('queued','running','completed','failed','skipped')),
+    findings INTEGER NOT NULL DEFAULT 0,
+    detail TEXT,
+    started_at TEXT,
+    completed_at TEXT
+);
+
+-- One row per outbound request, for the assessment audit trail and report.
+CREATE TABLE IF NOT EXISTS assessment_requests (
+    id TEXT PRIMARY KEY,
+    workspace_id TEXT NOT NULL REFERENCES workspaces(id),
+    scan_id TEXT NOT NULL REFERENCES assessment_scans(id),
+    method TEXT NOT NULL,
+    url TEXT NOT NULL,
+    status_code INTEGER,
+    bytes INTEGER,
+    duration_ms INTEGER,
+    outcome TEXT NOT NULL,
+    at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_assessment_eng_ws ON assessment_engagements(workspace_id);
+CREATE INDEX IF NOT EXISTS idx_assessment_scan_eng ON assessment_scans(engagement_id);
+CREATE INDEX IF NOT EXISTS idx_assessment_scan_ws ON assessment_scans(workspace_id);
+CREATE INDEX IF NOT EXISTS idx_assessment_find_scan ON assessment_findings(scan_id);
+CREATE INDEX IF NOT EXISTS idx_assessment_check_scan ON assessment_check_runs(scan_id);
+CREATE INDEX IF NOT EXISTS idx_assessment_req_scan ON assessment_requests(scan_id);
 CREATE INDEX IF NOT EXISTS idx_fp_value ON fingerprints(workspace_id, kind, value);
 CREATE INDEX IF NOT EXISTS idx_fp_domain ON fingerprints(workspace_id, domain);
 CREATE INDEX IF NOT EXISTS idx_candidates_ws ON candidates(workspace_id);
@@ -358,6 +466,26 @@ def _migrate(conn: sqlite3.Connection) -> None:
     dcols = {row[1] for row in conn.execute("PRAGMA table_info(workspace_discovery_settings)").fetchall()}
     if dcols and "urlhaus_api_key_enc" not in dcols:
         conn.execute("ALTER TABLE workspace_discovery_settings ADD COLUMN urlhaus_api_key_enc TEXT")
+    fcols = {row[1] for row in conn.execute("PRAGMA table_info(assessment_findings)").fetchall()}
+    if fcols:
+        for name, ddl in (
+            ("review_status", "TEXT NOT NULL DEFAULT 'PENDING'"),
+            ("review_reason", "TEXT"),
+            ("reviewed_by", "TEXT"),
+            ("reviewed_at", "TEXT"),
+            ("reference_links", "TEXT NOT NULL DEFAULT '[]'"),
+        ):
+            if name not in fcols:
+                conn.execute(f"ALTER TABLE assessment_findings ADD COLUMN {name} {ddl}")
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_assessment_find_review"
+            " ON assessment_findings(workspace_id, review_status)"
+        )
+    rcols = {row[1] for row in conn.execute("PRAGMA table_info(assessment_check_runs)").fetchall()}
+    if rcols and "workflow" not in rcols:
+        conn.execute(
+            "ALTER TABLE assessment_check_runs ADD COLUMN workflow TEXT NOT NULL DEFAULT 'other'"
+        )
 
 
 def init_db(db_path: Path | None = None) -> None:

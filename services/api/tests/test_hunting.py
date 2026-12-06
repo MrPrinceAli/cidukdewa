@@ -238,6 +238,7 @@ def test_scheduler_uses_env_interval_until_settings_are_saved(ctx, monkeypatch):
 
     conn, ws, _ = ctx
     monkeypatch.setattr(get_settings(), "discovery_interval_minutes", 30)
+    monkeypatch.setattr(get_settings(), "discovery_enabled", True)
     assert discovery_engine.scheduled_workspaces(conn) == [(ws, 30)]
     save_discovery_settings(
         conn, ws, enabled=True, adapters=["mirrors"], queries="", tlds="", seed_urls="",

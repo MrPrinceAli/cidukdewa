@@ -12,7 +12,7 @@ import { Table, THead, TBody, TR, TH, TD } from "@/components/ui/table";
 import { useLang } from "@/lib/i18n";
 import { DiscoveryConfig } from "@/components/discovery-config";
 
-const NETRA = { base_url: "https://api.netra.sh/v1", model: "deepseek/deepseek-v4.1-flash:uncensored" };
+const NETRA = { base_url: "https://api.netraruntime.com/v1", model: "deepseek/deepseek-v4.1-flash:uncensored" };
 
 export default function SettingsPage() {
   const { t } = useLang();

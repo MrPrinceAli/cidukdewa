@@ -392,3 +392,158 @@ export interface ClusterList {
   clusters: Cluster[];
   total: number;
 }
+
+export interface DossierPackage {
+  cluster_id: string | null;
+  seed_candidate_id: string;
+  seed_domain: string;
+  size: number;
+  verified: number;
+  cluster_claim: string[];
+  estimate: number;
+  items: string[];
+}
+
+export interface DossierList {
+  packages: DossierPackage[];
+  total: number;
+}
+
+// --- Authorized assessment (/exploit) ---
+
+export type AssessmentEngagementState = "active" | "scheduled" | "expired" | "revoked";
+
+export interface AssessmentEngagement {
+  id: string;
+  name: string;
+  organization: string;
+  authorization_ref: string;
+  authorized_by: string;
+  scope_note: string;
+  targets: string[];
+  profile: string;
+  valid_from: string;
+  valid_to: string;
+  status: "active" | "revoked";
+  state: AssessmentEngagementState;
+  created_at: string;
+  revoked_at: string | null;
+}
+
+export interface AssessmentCheck {
+  key: string;
+  name: string;
+  note: string;
+  workflow: string;
+  requests: number;
+}
+
+export interface AssessmentAttestation {
+  attested_by: string;
+  authorization_ref: string;
+  attested_at: string;
+}
+
+export interface AssessmentWorkflow {
+  key: string;
+  name: string;
+  note: string;
+}
+
+export interface AssessmentReference {
+  label: string;
+  url: string;
+}
+
+export interface AssessmentFinding {
+  id: string;
+  check_id: string;
+  title: string;
+  severity: "CRITICAL" | "HIGH" | "MEDIUM" | "LOW" | "INFO";
+  confidence: "CONFIRMED" | "INDICATOR" | "OBSERVATION";
+  endpoint: string | null;
+  evidence: Record<string, unknown>;
+  references: AssessmentReference[];
+  remediation: string;
+  created_at: string;
+}
+
+export interface AssessmentRequestLog {
+  method: string;
+  url: string;
+  status_code: number | null;
+  bytes: number | null;
+  duration_ms: number | null;
+  outcome: string;
+  at: string;
+}
+
+export interface AssessmentAiSummary {
+  executive_summary?: string;
+  risk_rating?: string;
+  prioritized_actions?: { priority: number; action: string; rationale: string }[];
+  limitations?: string[];
+  not_a_penetration_test?: boolean;
+  raw?: string;
+}
+
+export interface AssessmentScan {
+  id: string;
+  engagement_id: string;
+  target_url: string;
+  hostname: string;
+  profile: string;
+  status: "queued" | "running" | "completed" | "failed";
+  checks: string[];
+  request_count: number;
+  finding_counts: Record<string, number>;
+  ai_summary: AssessmentAiSummary | null;
+  ai_summary_at: string | null;
+  error: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+  created_at: string;
+}
+
+export interface AssessmentScanDetail {
+  scan: AssessmentScan;
+  findings: AssessmentFinding[];
+  requests: AssessmentRequestLog[];
+  check_runs: AssessmentCheckRun[];
+  engagement: AssessmentEngagement | null;
+}
+
+export interface AssessmentCheckRun {
+  check_id: string;
+  name: string;
+  workflow: string;
+  position: number;
+  status: "queued" | "running" | "completed" | "failed" | "skipped";
+  findings: number;
+  detail: string | null;
+  started_at: string | null;
+  completed_at: string | null;
+}
+
+export interface AssessmentFindingQueueItem extends AssessmentFinding {
+  scan_id: string;
+  target_url: string;
+  hostname: string;
+  scan_created_at: string;
+  engagement_name: string | null;
+  scan_ai: AssessmentAiSummary | null;
+  review_status: "PENDING" | "CONFIRMED" | "FALSE_POSITIVE" | "NEEDS_EVIDENCE";
+  review_reason: string | null;
+  reviewed_at: string | null;
+}
+
+export interface AssessmentFindingsQueue {
+  findings: AssessmentFindingQueueItem[];
+  counts: Record<string, number>;
+}
+
+export interface AssessmentAiResult {
+  status: "ok" | "disabled" | "error" | "invalid_output" | "not_found";
+  summary?: AssessmentAiSummary;
+  message?: string;
+}

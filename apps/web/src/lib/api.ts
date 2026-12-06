@@ -125,6 +125,26 @@ export const api = {
   huntJobStop: () => request<{ job: import("./types").HuntJob | null }>("/api/v1/discovery/hunt/stop", { method: "POST" }),
   huntClusters: (limit = 100) =>
     request<import("./types").ClusterList>(`/api/v1/hunt/clusters?limit=${limit}`),
+  dossierPackages: () =>
+    request<import("./types").DossierList>("/api/v1/hunt/dossier"),
+  downloadDossier: async (candidateId: string, team: string, contact: string) => {
+    const q = `team=${encodeURIComponent(team)}&contact=${encodeURIComponent(contact)}`;
+    const res = await fetch(`${API_URL}/api/v1/hunt/dossier/${candidateId}/download?${q}`, {
+      credentials: "include",
+    });
+    if (!res.ok) throw new ApiError(res.status, `Gagal mengunduh dossier (${res.status})`);
+    const blob = await res.blob();
+    const cd = res.headers.get("Content-Disposition") || "";
+    const name = /filename="?([^"]+)"?/.exec(cd)?.[1] || "submission.zip";
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
   huntPulse: () =>
     request<{ new_valid: number; latest: string | null; contest_interval: number }>("/api/v1/hunt/pulse"),
   huntReady: (includeBlocked = false) =>
@@ -151,4 +171,79 @@ export const api = {
     api_key?: string;
     enabled: boolean;
   }) => request<AiSettings>("/api/v1/settings/ai", { method: "PUT", body: JSON.stringify(payload) }),
+  assessmentEngagements: () =>
+    request<{ engagements: import("./types").AssessmentEngagement[] }>("/api/v1/assessment/engagements"),
+  createAssessmentEngagement: (payload: Record<string, unknown>) =>
+    request<{ engagement: import("./types").AssessmentEngagement }>("/api/v1/assessment/engagements", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  revokeAssessmentEngagement: (id: string) =>
+    request<{ engagement: import("./types").AssessmentEngagement }>(
+      `/api/v1/assessment/engagements/${id}/revoke`,
+      { method: "POST" },
+    ),
+  assessmentChecks: () =>
+    request<{
+      checks: import("./types").AssessmentCheck[];
+      workflows: import("./types").AssessmentWorkflow[];
+    }>("/api/v1/assessment/checks"),
+  assessmentAttestation: () =>
+    request<{ attestation: import("./types").AssessmentAttestation | null }>(
+      "/api/v1/assessment/attestation",
+    ),
+  saveAssessmentAttestation: (authorizationRef: string, authorizedBy: string) =>
+    request<{ attestation: import("./types").AssessmentAttestation }>(
+      "/api/v1/assessment/attestation",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          authorization_ref: authorizationRef,
+          authorized_by: authorizedBy,
+          attestation: true,
+        }),
+      },
+    ),
+  quickAssessmentScan: (payload: Record<string, unknown>) =>
+    request<{ scan: import("./types").AssessmentScan; engagement: import("./types").AssessmentEngagement }>(
+      "/api/v1/assessment/quick-scan",
+      { method: "POST", body: JSON.stringify(payload) },
+    ),
+  startAssessmentScan: (payload: { engagement_id: string; target_url: string; checks: string[] }) =>
+    request<{ scan: import("./types").AssessmentScan }>("/api/v1/assessment/scans", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  assessmentScans: (engagementId?: string) =>
+    request<{ scans: import("./types").AssessmentScan[] }>(
+      `/api/v1/assessment/scans${engagementId ? `?engagement_id=${encodeURIComponent(engagementId)}` : ""}`,
+    ),
+  assessmentScan: (id: string) => request<import("./types").AssessmentScanDetail>(`/api/v1/assessment/scans/${id}`),
+  assessmentAi: (id: string) =>
+    request<import("./types").AssessmentAiResult>(`/api/v1/assessment/scans/${id}/ai`, { method: "POST" }),
+  assessmentFindings: (params: { review_status?: string; severity?: string; limit?: number }) => {
+    const search = new URLSearchParams();
+    if (params.review_status) search.set("review_status", params.review_status);
+    if (params.severity) search.set("severity", params.severity);
+    search.set("limit", String(params.limit ?? 120));
+    return request<import("./types").AssessmentFindingsQueue>(`/api/v1/assessment/findings?${search.toString()}`);
+  },
+  reviewAssessmentFinding: (id: string, decision: string, reason: string) =>
+    request<{ finding: import("./types").AssessmentFindingQueueItem }>(
+      `/api/v1/assessment/findings/${id}/review`,
+      { method: "POST", body: JSON.stringify({ decision, reason }) },
+    ),
+  downloadAssessmentReport: async (id: string) => {
+    const res = await fetch(`${API_URL}/api/v1/assessment/scans/${id}/report`, { credentials: "include" });
+    if (!res.ok) throw new ApiError(res.status, `Gagal mengunduh laporan (${res.status})`);
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `assessment-${id.slice(0, 8)}.md`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  },
 };

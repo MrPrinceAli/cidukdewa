@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { RefreshCw, Network, Info } from "lucide-react";
+import { RefreshCw, Network, Info, Download } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
-import type { Cluster } from "@/lib/types";
+import type { Cluster, DossierPackage } from "@/lib/types";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { useLang } from "@/lib/i18n";
 
@@ -41,22 +42,46 @@ export default function ClustersPage() {
   const { t } = useLang();
   const L = (id: string, en: string) => t(id, en);
   const [clusters, setClusters] = useState<Cluster[] | null>(null);
+  const [pkgByCluster, setPkgByCluster] = useState<Record<string, DossierPackage>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [team, setTeam] = useState("");
+  const [contact, setContact] = useState("");
+  const [downloading, setDownloading] = useState<string | null>(null);
 
   const load = useCallback(() => {
     setBusy(true);
     setError(null);
-    api
-      .huntClusters()
-      .then((r) => setClusters(r.clusters))
+    Promise.all([api.huntClusters(), api.dossierPackages().catch(() => ({ packages: [] as DossierPackage[], total: 0 }))])
+      .then(([cl, pk]) => {
+        setClusters(cl.clusters);
+        const map: Record<string, DossierPackage> = {};
+        for (const p of pk.packages) if (p.cluster_id) map[p.cluster_id] = p;
+        setPkgByCluster(map);
+      })
       .catch((e) => setError(e instanceof ApiError ? e.message : String(e)))
       .finally(() => setBusy(false));
   }, []);
 
   useEffect(() => {
     load();
+    setTeam(localStorage.getItem("cd_team") || "");
+    setContact(localStorage.getItem("cd_contact") || "");
   }, [load]);
+
+  async function download(pkg: DossierPackage) {
+    setDownloading(pkg.seed_candidate_id);
+    setError(null);
+    try {
+      localStorage.setItem("cd_team", team);
+      localStorage.setItem("cd_contact", contact);
+      await api.downloadDossier(pkg.seed_candidate_id, team || "Tim CidukDewa", contact);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : String(e));
+    } finally {
+      setDownloading(null);
+    }
+  }
 
   return (
     <div className="space-y-4">
@@ -77,6 +102,22 @@ export default function ClustersPage() {
       </div>
 
       {error && <div className="border border-danger/40 bg-danger/5 px-3 py-2 text-xs text-danger">{error}</div>}
+
+      {clusters && clusters.length > 0 && (
+        <Card><CardContent className="flex flex-wrap items-end gap-3 py-4">
+          <div className="min-w-0">
+            <label className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{L("Nama tim", "Team name")}</label>
+            <Input value={team} onChange={(e) => setTeam(e.target.value)} placeholder="Tim CidukDewa" className="w-48" />
+          </div>
+          <div className="min-w-0">
+            <label className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-muted-foreground">{L("Kontak", "Contact")}</label>
+            <Input value={contact} onChange={(e) => setContact(e.target.value)} placeholder="ketua@tim.id" className="w-56" />
+          </div>
+          <p className="text-[11px] text-muted-foreground">
+            {L("Dipakai pada dossier.pdf & claims.json saat diunduh.", "Used in dossier.pdf & claims.json on download.")}
+          </p>
+        </CardContent></Card>
+      )}
 
       {clusters && clusters.length === 0 && (
         <Card><CardContent className="flex items-center gap-2 py-10 text-sm text-muted-foreground">
@@ -103,7 +144,25 @@ export default function ClustersPage() {
               <Badge variant="neutral">{c.size} {L("domain", "domains")}</Badge>
               <Badge variant="green">{c.verified.length} {L("terverifikasi", "verified")}</Badge>
               <Badge variant="info">{c.independent_classes} {L("kelas sinyal independen", "independent signal classes")}</Badge>
+              {pkgByCluster[c.id] && (
+                <Button
+                  variant="primary" size="sm" className="ml-auto"
+                  disabled={downloading === pkgByCluster[c.id].seed_candidate_id}
+                  onClick={() => download(pkgByCluster[c.id])}
+                >
+                  <Download className="h-4 w-4" />
+                  {downloading === pkgByCluster[c.id].seed_candidate_id
+                    ? L("Menyiapkan...", "Preparing...")
+                    : L("Unduh dossier .zip", "Download dossier .zip")}
+                </Button>
+              )}
             </div>
+            {pkgByCluster[c.id] && (
+              <p className="-mt-1 text-[11px] text-muted-foreground">
+                {L("Seed domain: ", "Seed domain: ")}<span className="font-mono">{pkgByCluster[c.id].seed_domain}</span>
+                {" · claims.json + dossier.pdf"}
+              </p>
+            )}
 
             <div className="grid gap-4 lg:grid-cols-2">
               <section>

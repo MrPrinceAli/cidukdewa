@@ -359,3 +359,33 @@ def test_stale_valid_finds_old_inspections(ctx, monkeypatch):
     conn.commit()
     assert len(ready.stale_valid(conn, ws, limit=10)) == 3
     assert all(i["needs_recheck"] for i in ready.overview(conn, ws)["review"])
+
+
+def test_dossier_submission_public_evidence(ctx, monkeypatch):
+    from app.services import dossier
+
+    conn, ws, uid = ctx
+    ids = _valid_cluster(conn, ws, uid, monkeypatch)
+
+    pk = dossier.packages(conn, ws)
+    assert pk["packages"], "a verified cluster should yield a submission package"
+    top = pk["packages"][0]
+    assert top["seed_candidate_id"] in ids
+    assert "." in top["seed_domain"] and top["seed_domain"] == top["seed_domain"].lower()
+    assert 0 < top["estimate"] <= 20
+
+    pdf, doc = dossier.build_submission(conn, ws, top["seed_candidate_id"], team="Tim Uji", contact="a@b.id")
+    assert pdf[:5] == b"%PDF-" and len(pdf) > 1000
+    assert doc["category_claim"] == "judol"
+    assert doc["claims"] and all(c["evidence_page"] >= 1 for c in doc["claims"])
+    # public-evidence only: never a DEEP_* item, and the seed is not in its own cluster_claim
+    assert not any(c["item_code"].startswith("DEEP") for c in doc["claims"])
+    assert doc["seed_domain"] not in doc["cluster_claim"]
+
+
+def test_dossier_missing_seed_raises(ctx):
+    from app.services import dossier
+
+    conn, ws, _ = ctx
+    with pytest.raises(ValueError):
+        dossier.build_submission(conn, ws, "does-not-exist", team="x", contact="y")
