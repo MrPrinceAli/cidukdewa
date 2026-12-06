@@ -104,7 +104,7 @@ export default function LandingPage() {
       </header>
 
       <main>
-        <section className="mx-auto max-w-[1120px] px-6 py-20 lg:py-28">
+        <section className="mx-auto max-w-[1120px] overflow-x-clip px-6 py-20 lg:py-28">
           <div className="grid gap-16 lg:grid-cols-[1.1fr_0.9fr] lg:items-center">
             <div>
               <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.22em] text-muted-foreground">
