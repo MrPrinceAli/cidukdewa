@@ -5,19 +5,12 @@ import { ArrowRight } from "lucide-react";
 import { pick, useLang } from "@/lib/i18n";
 import { LanguageToggle } from "@/components/language-toggle";
 import { BrandMark } from "@/components/brand";
-import { Badge } from "@/components/ui/badge";
+import { OrbitGallery } from "@/components/orbit-gallery";
 
 const NAV = [
   { href: "#how", id: "Cara kerja", en: "How it works" },
   { href: "#principles", id: "Prinsip", en: "Principles" },
   { href: "#start", id: "Mulai", en: "Get started" },
-];
-
-const SAMPLE_ROWS = [
-  { domain: "slot-gacor-01.id", source: "OpenPhish", id: "Perlu review", en: "Needs review", variant: "amber" as const },
-  { domain: "togel-online.id", source: "Search", id: "Ditemukan", en: "Discovered", variant: "neutral" as const },
-  { domain: "bandar-bola.id", source: "Seed", id: "Diinspeksi", en: "Inspected", variant: "green" as const },
-  { domain: "pinjol-cepat.id", source: "OpenPhish", id: "Perlu review", en: "Needs review", variant: "amber" as const },
 ];
 
 const STEPS = [
@@ -119,9 +112,9 @@ export default function LandingPage() {
                 {L("Discovery engine untuk web ilegal", "Discovery engine for illegal websites")}
               </div>
               <h1 className="mt-6 max-w-xl font-display text-[clamp(2.6rem,5vw,4.5rem)] font-semibold leading-[1.02] tracking-[-0.03em] text-balance">
-                {L("Mesin menemukan.", "The machine finds.")}
+                {L("Temukan. Exploit.", "Find. Exploit.")}
                 <br />
-                {L("Anda memutuskan.", "You decide.")}
+                {L("Lalu validasi.", "Then validate.")}
               </h1>
               <p className="mt-6 max-w-xl text-base leading-relaxed text-muted-foreground">
                 {L(
@@ -147,32 +140,7 @@ export default function LandingPage() {
               </div>
             </div>
 
-            <div className="border border-foreground/15 bg-card">
-              <div className="flex items-center justify-between border-b border-foreground/10 px-5 py-3.5">
-                <span className="font-display text-sm font-semibold">{L("Discovery", "Discovery")}</span>
-                <span className="font-mono text-[9px] uppercase tracking-[0.16em] text-muted-foreground">
-                  {L("Contoh tampilan", "Sample view")}
-                </span>
-              </div>
-              <div className="grid grid-cols-[1.4fr_0.8fr_0.9fr] border-b border-foreground/10 px-5 py-2.5 font-mono text-[9px] uppercase tracking-[0.14em] text-muted-foreground">
-                <span>Domain</span>
-                <span>Source</span>
-                <span>{L("Status", "Status")}</span>
-              </div>
-              <div>
-                {SAMPLE_ROWS.map((row) => (
-                  <div key={row.domain} className="grid grid-cols-[1.4fr_0.8fr_0.9fr] items-center border-b border-foreground/10 px-5 py-3.5 last:border-0">
-                    <span className="truncate font-mono text-xs text-foreground">{row.domain}</span>
-                    <span className="text-xs text-muted-foreground">{row.source}</span>
-                    <span><Badge variant={row.variant}>{pick(lang, row.id, row.en)}</Badge></span>
-                  </div>
-                ))}
-              </div>
-              <div className="flex items-center justify-between border-t border-foreground/10 px-5 py-3 font-mono text-[9px] uppercase tracking-[0.14em] text-muted-foreground">
-                <span>{L("4 kandidat", "4 candidates")}</span>
-                <span className="text-success">{L("2 perlu review", "2 need review")}</span>
-              </div>
-            </div>
+            <OrbitGallery />
           </div>
         </section>
 

@@ -12,7 +12,7 @@ const BLUE_DARK = "#1e3a8a";
 const GOLD = "#f5b301";
 const SKIN = "#f1c9a5";
 
-function Dewa() {
+export function Dewa() {
   return (
     <svg viewBox="0 0 56 74" width="56" height="74" aria-hidden="true">
       {/* sweat */}
@@ -67,7 +67,7 @@ function Dewa() {
   );
 }
 
-function Ciduk() {
+export function Ciduk() {
   return (
     <svg viewBox="0 0 82 60" width="82" height="60" aria-hidden="true">
       {/* handle */}
