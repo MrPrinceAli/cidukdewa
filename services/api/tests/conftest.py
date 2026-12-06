@@ -25,6 +25,9 @@ os.environ["MIRROR_DOH"] = "0"
 os.environ["URLSCAN_API_KEY"] = ""
 os.environ["AI_AUTO_TRIAGE"] = "0"
 os.environ["ENABLE_PLAYWRIGHT"] = "0"
+# Neutralize the real-time contest window so scheduler tests stay deterministic
+# regardless of the wall clock; tests that exercise it set the value explicitly.
+os.environ["CONTEST_INTERVAL_MINUTES"] = "0"
 
 import pytest  # noqa: E402
 
